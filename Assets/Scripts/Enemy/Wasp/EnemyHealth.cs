@@ -74,6 +74,27 @@ public class EnemyHealth : MonoBehaviour
             StopCoroutine(takeDamageAnimationInstance);
         }
         takeDamageAnimationInstance = StartCoroutine(takeDamageAnimation());
+
+        // Flash on everyone else's screen too.
+        if (enemyNetwork != null)
+        {
+            enemyNetwork.SendHitFlash();
+        }
+    }
+
+    // Clients: play the hit flash the host told us about.
+    public void PlayHitFlash()
+    {
+        if (isDying || spriteRenderer == null)
+        {
+            return;
+        }
+
+        if (takeDamageAnimationInstance != null)
+        {
+            StopCoroutine(takeDamageAnimationInstance);
+        }
+        takeDamageAnimationInstance = StartCoroutine(takeDamageAnimation());
     }
 
     // Damage plus a push away from sourcePosition (the player for the slash, the hat for the hat).

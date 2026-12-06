@@ -43,6 +43,12 @@ public class PlayerNetwork : NetworkBehaviour
 
     private PlayerMove playerMove;
     private TrailRenderer trail;
+    private PlayerSlashAttack slashAttack;
+    private PlayerHatAttack hatAttack;
+
+    // The host ignores slash hits on enemies further than this from the attacker
+    // (generous, because the host sees the attacker slightly in the past).
+    private const float MaxSlashReach = 4f;
 
     // True if this machine controls this player. Also true when no network game
     // is running at all, so the player still works on its own.
@@ -63,6 +69,8 @@ public class PlayerNetwork : NetworkBehaviour
     {
         playerMove = GetComponent<PlayerMove>();
         trail = playerMove != null ? playerMove.trailRenderer : null;
+        slashAttack = GetComponent<PlayerSlashAttack>();
+        hatAttack = GetComponent<PlayerHatAttack>();
 
         // Facing is sent by netFacingRight instead (see above), so don't sync scale.
         // Set here on every copy, before the player spawns.
@@ -109,6 +117,74 @@ public class PlayerNetwork : NetworkBehaviour
         if (hud != null)
         {
             hud.BindLocalPlayer(gameObject);
+        }
+    }
+
+    // ---------------- Attacks ----------------
+
+    // Owner: show our slash on everyone else's screen (visual only, no damage).
+    public void SendSlash(bool right)
+    {
+        if (IsSpawned && IsOwner)
+        {
+            SlashVisualRpc(right);
+        }
+    }
+
+    [Rpc(SendTo.NotMe)]
+    private void SlashVisualRpc(bool right)
+    {
+        if (slashAttack != null)
+        {
+            slashAttack.PlayVisualOnly(right);
+        }
+    }
+
+    // Client owner: our slash hit this enemy on our screen. The host checks it and deals the damage.
+    public void RequestSlashHit(NetworkObject enemy, Vector2 attackerPosition)
+    {
+        if (IsSpawned && IsOwner && enemy != null && enemy.IsSpawned)
+        {
+            SlashHitRpc(enemy, attackerPosition);
+        }
+    }
+
+    [Rpc(SendTo.Server)]
+    private void SlashHitRpc(NetworkObjectReference enemyReference, Vector2 attackerPosition)
+    {
+        if (slashAttack == null || !enemyReference.TryGet(out NetworkObject enemyObject))
+        {
+            return;
+        }
+
+        // Sanity check: the enemy has to be near this player on the host too.
+        if (Vector2.Distance(enemyObject.transform.position, transform.position) > MaxSlashReach)
+        {
+            return;
+        }
+
+        EnemyHealth enemy = enemyObject.GetComponent<EnemyHealth>();
+        if (enemy != null)
+        {
+            slashAttack.ApplyHit(enemy, attackerPosition);
+        }
+    }
+
+    // Client owner: ask the host to throw our hat (the host runs the hat for everyone).
+    public void RequestHatThrow(Vector3 throwPosition, bool right)
+    {
+        if (IsSpawned && IsOwner)
+        {
+            ThrowHatRpc(throwPosition, right);
+        }
+    }
+
+    [Rpc(SendTo.Server)]
+    private void ThrowHatRpc(Vector3 throwPosition, bool right)
+    {
+        if (hatAttack != null)
+        {
+            hatAttack.ThrowHat(throwPosition, right);
         }
     }
 

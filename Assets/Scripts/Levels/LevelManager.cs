@@ -56,15 +56,27 @@ public class LevelManager : MonoBehaviour
 
     public void StartGame()
     {
-        // In a network game only the host runs the waves; enemies it spawns appear for everyone.
+        // In a network game only the host runs the waves; enemies it spawns appear for
+        // everyone. A joined player's Start Game asks the host to start.
         if (NetRole.IsClientOnly)
         {
+            if (levelNetwork != null)
+            {
+                levelNetwork.RequestStart();
+            }
             return;
         }
 
         if (gameplayCoroutine == null)
         {
             gameplayCoroutine = StartCoroutine(PlayGame());
+
+            // The game is on: nobody needs Start Game any more.
+            HideStartButton();
+            if (levelNetwork != null)
+            {
+                levelNetwork.SendGameStarted();
+            }
         }
     }
 
@@ -94,6 +106,24 @@ public class LevelManager : MonoBehaviour
                 spawnedEnemies.RemoveAll(enemy => enemy == null);
             }
             nextLevel(); 
+        }
+    }
+
+    // Start Game lives in the shop window. Hide it once the game is running.
+    public void HideStartButton()
+    {
+        PlayerHud hud = FindAnyObjectByType<PlayerHud>();
+        if (hud == null || hud.shop == null)
+        {
+            return;
+        }
+
+        foreach (Transform child in hud.shop.GetComponentsInChildren<Transform>(true))
+        {
+            if (child.name == "StartGame")
+            {
+                child.gameObject.SetActive(false);
+            }
         }
     }
 

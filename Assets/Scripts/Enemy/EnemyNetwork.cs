@@ -9,7 +9,7 @@ using UnityEngine;
 // the transform doesn't cover:
 //   - which way it faces (sent on its own so turning is instant, not squashed),
 //   - whether a Ghost is faded out (clients need it so their own player passes through),
-//   - the death explosion.
+//   - the hit flash and the death explosion.
 public class EnemyNetwork : NetworkBehaviour
 {
     private readonly NetworkVariable<bool> netFacingRight = new NetworkVariable<bool>(true);
@@ -64,6 +64,24 @@ public class EnemyNetwork : NetworkBehaviour
         if (ghostMove != null && ghostMove.IsFadedOut != netFadedOut.Value)
         {
             ghostMove.SetFaded(netFadedOut.Value);
+        }
+    }
+
+    // Called by EnemyHealth on the host when the enemy takes a hit.
+    public void SendHitFlash()
+    {
+        if (IsSpawned && IsServer)
+        {
+            HitFlashRpc();
+        }
+    }
+
+    [Rpc(SendTo.NotServer)]
+    private void HitFlashRpc()
+    {
+        if (enemyHealth != null)
+        {
+            enemyHealth.PlayHitFlash();
         }
     }
 

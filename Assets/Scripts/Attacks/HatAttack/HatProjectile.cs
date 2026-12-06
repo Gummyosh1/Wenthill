@@ -61,6 +61,19 @@ public class HatProjectile : MonoBehaviour
 
     void Start()
     {
+        // In a network game the host runs the hat; clients only see it move.
+        if (!NetRole.IsAuthority)
+        {
+            moving = false;
+            return;
+        }
+
+        // Make sure nothing (like a network component) has turned the hat into a
+        // normal physics body: it must never fall or be pushed, only fly and stop.
+        rb.bodyType = RigidbodyType2D.Kinematic;
+        rb.gravityScale = 0f;
+        rb.linearVelocity = Vector2.zero;
+
         speed = thrower.GetComponent<PlayerMove>().getWalkSpeed() * speedMultiplier;
 
         // 'thrower' and 'right' are set by PlayerHatAttack after Instantiate, so read it here, not in Awake.
@@ -72,6 +85,25 @@ public class HatProjectile : MonoBehaviour
 
     void FixedUpdate()
     {
+        if (!NetRole.IsAuthority)
+        {
+            return;
+        }
+
+        // On the host, another player's copy is kinematic (their own machine moves it),
+        // and two kinematic bodies don't trigger each other. So check the catch directly:
+        // same rule as before, the hat has to touch the thrower's collider.
+        if (canPickUp && thrower != null)
+        {
+            Collider2D throwerCollider = thrower.GetComponent<Collider2D>();
+            if (throwerCollider != null && hatCollider.Distance(throwerCollider).isOverlapped)
+            {
+                thrower.hatInstance = null;
+                RemoveHat();
+                return;
+            }
+        }
+
         if (!moving)
         {
             return;
@@ -127,6 +159,11 @@ public class HatProjectile : MonoBehaviour
     // and a player already standing on the hat can pick it up as soon as it's allowed.
     void OnTriggerStay2D(Collider2D other)
     {
+        if (!NetRole.IsAuthority)
+        {
+            return;
+        }
+
         if (other.CompareTag("Enemy"))
         {
             hitEnemy(other);
@@ -135,7 +172,7 @@ public class HatProjectile : MonoBehaviour
         {
             // Only the player who threw it can catch it.
             thrower.hatInstance = null;
-            Destroy(gameObject);
+            RemoveHat();
         }
     }
 
@@ -199,6 +236,18 @@ public class HatProjectile : MonoBehaviour
         if (thrower != null)
         {
             thrower.hatInstance = null;
+        }
+        RemoveHat();
+    }
+
+    // Networked: the host despawns it, which removes it on every screen.
+    private void RemoveHat()
+    {
+        Unity.Netcode.NetworkObject networkObject = GetComponent<Unity.Netcode.NetworkObject>();
+        if (networkObject != null && networkObject.IsSpawned)
+        {
+            networkObject.Despawn(true);
+            return;
         }
         Destroy(gameObject);
     }

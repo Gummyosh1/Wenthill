@@ -20,6 +20,42 @@ public class LevelNetwork : NetworkBehaviour
         }
     }
 
+    // A joined player pressed Start Game: ask the host to start the waves.
+    public void RequestStart()
+    {
+        if (IsSpawned)
+        {
+            RequestStartRpc();
+        }
+    }
+
+    [Rpc(SendTo.Server)]
+    private void RequestStartRpc()
+    {
+        if (levelManager != null)
+        {
+            levelManager.StartGame();
+        }
+    }
+
+    // The host started the game: hide Start Game on every screen.
+    public void SendGameStarted()
+    {
+        if (IsSpawned && IsServer)
+        {
+            GameStartedRpc();
+        }
+    }
+
+    [Rpc(SendTo.NotServer)]
+    private void GameStartedRpc()
+    {
+        if (levelManager != null)
+        {
+            levelManager.HideStartButton();
+        }
+    }
+
     [Rpc(SendTo.NotServer)]
     private void LevelBannerRpc(int spriteIndex, bool visible)
     {

@@ -27,6 +27,7 @@ public class PlayerSlashAttack : MonoBehaviour
     private Vector3 slashOffsetLeft;
     private Coroutine slashRoutine = null;
     private PlayerMove playerMove;
+    private PlayerNetwork playerNetwork;
 
     // The slash that is playing right now, held in place every frame by LateUpdate.
     private Transform activePoint;
@@ -41,6 +42,7 @@ public class PlayerSlashAttack : MonoBehaviour
     public void Start()
     {
         playerMove = GetComponent<PlayerMove>();
+        playerNetwork = GetComponent<PlayerNetwork>();
         // Look inside this player only, so each player slashes from their own points.
         slashPointRight = PlayerChildFinder.Find(transform, "SlashPointRight");
         slashPointLeft = PlayerChildFinder.Find(transform, "SlashPointLeft");
@@ -96,7 +98,24 @@ public class PlayerSlashAttack : MonoBehaviour
             slashRight = mouseWorld.x >= transform.position.x;
         }
 
-        slashRoutine = StartCoroutine(attackCoroutine(slashRight));
+        slashRoutine = StartCoroutine(attackCoroutine(slashRight, true));
+
+        // Everyone else sees the slash too.
+        if (playerNetwork != null)
+        {
+            playerNetwork.SendSlash(slashRight);
+        }
+    }
+
+    // Another player's slash on our screen: same animation, but no damage
+    // (their machine and the host handle the hits).
+    public void PlayVisualOnly(bool right)
+    {
+        if (slashRoutine != null)
+        {
+            return;
+        }
+        slashRoutine = StartCoroutine(attackCoroutine(right, false));
     }
 
     // The slash points are children of the Player, and the Player flips by setting
@@ -114,7 +133,7 @@ public class PlayerSlashAttack : MonoBehaviour
         slash.flipX = artFacesRightUnflipped != wantArtFacingRight;
     }
 
-    public IEnumerator attackCoroutine(bool right)
+    public IEnumerator attackCoroutine(bool right, bool dealsDamage)
     {
         Transform point = right ? slashPointRight : slashPointLeft;
         SpriteRenderer slash = right ? slashRendererRight : slashRendererLeft;
@@ -131,7 +150,7 @@ public class PlayerSlashAttack : MonoBehaviour
         for (int i = 0; i < slashSprites.Length; i++)
         {
             slash.sprite = slashSprites[i];
-            if (i == Mathf.Clamp(hitFrame, 0, slashSprites.Length - 1))
+            if (dealsDamage && i == Mathf.Clamp(hitFrame, 0, slashSprites.Length - 1))
             {
                 DealDamage(slash);
             }
@@ -191,9 +210,43 @@ public class PlayerSlashAttack : MonoBehaviour
 
             if (alreadyHit.Add(enemy))
             {
-                enemy.TakeDamage(damage, transform.position, knockbackDistance, knockbackDuration);
+                HitEnemy(enemy);
             }
         }
+    }
+
+    // On the host (or with no network game) hit right away. On a client, ask the host.
+    private void HitEnemy(EnemyHealth enemy)
+    {
+        if (NetRole.IsClientOnly)
+        {
+            Unity.Netcode.NetworkObject enemyObject = enemy.GetComponent<Unity.Netcode.NetworkObject>();
+            if (playerNetwork != null && enemyObject != null)
+            {
+                playerNetwork.RequestSlashHit(enemyObject, transform.position);
+            }
+            return;
+        }
+
+        ApplyHit(enemy, transform.position);
+    }
+
+    // Runs on the host: deal the slash's damage and knockback.
+    public void ApplyHit(EnemyHealth enemy, Vector2 attackerPosition)
+    {
+        if (enemy == null || enemy.IsDying)
+        {
+            return;
+        }
+
+        // Faded-out Ghosts can't be slashed (checked again here because the host decides).
+        GhostMove ghost = enemy.GetComponent<GhostMove>();
+        if (ghost != null && ghost.IsFadedOut)
+        {
+            return;
+        }
+
+        enemy.TakeDamage(damage, attackerPosition, knockbackDistance, knockbackDuration);
     }
 
     private void OnDrawGizmos()
