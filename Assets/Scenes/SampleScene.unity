@@ -682,63 +682,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 171125084}
   m_CullTransparentMesh: 1
---- !u!1001 &173078842
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 1638281436921249514, guid: e4174eeb76d5e4269a6bd6f5cc7de076, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: -12.584986
-      objectReference: {fileID: 0}
-    - target: {fileID: 1638281436921249514, guid: e4174eeb76d5e4269a6bd6f5cc7de076, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: -1.6867166
-      objectReference: {fileID: 0}
-    - target: {fileID: 1638281436921249514, guid: e4174eeb76d5e4269a6bd6f5cc7de076, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1638281436921249514, guid: e4174eeb76d5e4269a6bd6f5cc7de076, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1638281436921249514, guid: e4174eeb76d5e4269a6bd6f5cc7de076, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1638281436921249514, guid: e4174eeb76d5e4269a6bd6f5cc7de076, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1638281436921249514, guid: e4174eeb76d5e4269a6bd6f5cc7de076, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1638281436921249514, guid: e4174eeb76d5e4269a6bd6f5cc7de076, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1638281436921249514, guid: e4174eeb76d5e4269a6bd6f5cc7de076, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1638281436921249514, guid: e4174eeb76d5e4269a6bd6f5cc7de076, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7937845312754793787, guid: e4174eeb76d5e4269a6bd6f5cc7de076, type: 3}
-      propertyPath: m_Name
-      value: Wasp
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: e4174eeb76d5e4269a6bd6f5cc7de076, type: 3}
 --- !u!1 &210181908
 GameObject:
   m_ObjectHideFlags: 0
@@ -1100,12 +1043,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0cd44c1031e13a943bb63640046fad76, type: 3}
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.CanvasScaler
-  m_UiScaleMode: 0
+  m_UiScaleMode: 1
   m_ReferencePixelsPerUnit: 100
   m_ScaleFactor: 1
-  m_ReferenceResolution: {x: 800, y: 600}
+  m_ReferenceResolution: {x: 1920, y: 1080}
   m_ScreenMatchMode: 0
-  m_MatchWidthOrHeight: 0
+  m_MatchWidthOrHeight: 0.5
   m_PhysicalUnit: 3
   m_FallbackScreenDPI: 96
   m_DefaultSpriteDPI: 96
@@ -3174,12 +3117,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0cd44c1031e13a943bb63640046fad76, type: 3}
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.CanvasScaler
-  m_UiScaleMode: 0
+  m_UiScaleMode: 1
   m_ReferencePixelsPerUnit: 100
   m_ScaleFactor: 1
-  m_ReferenceResolution: {x: 800, y: 600}
+  m_ReferenceResolution: {x: 1920, y: 1080}
   m_ScreenMatchMode: 0
-  m_MatchWidthOrHeight: 0
+  m_MatchWidthOrHeight: 0.5
   m_PhysicalUnit: 3
   m_FallbackScreenDPI: 96
   m_DefaultSpriteDPI: 96
@@ -3436,12 +3379,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0cd44c1031e13a943bb63640046fad76, type: 3}
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.CanvasScaler
-  m_UiScaleMode: 0
+  m_UiScaleMode: 1
   m_ReferencePixelsPerUnit: 100
   m_ScaleFactor: 1
-  m_ReferenceResolution: {x: 800, y: 600}
+  m_ReferenceResolution: {x: 1920, y: 1080}
   m_ScreenMatchMode: 0
-  m_MatchWidthOrHeight: 0
+  m_MatchWidthOrHeight: 0.5
   m_PhysicalUnit: 3
   m_FallbackScreenDPI: 96
   m_DefaultSpriteDPI: 96
@@ -4950,6 +4893,8 @@ GameObject:
   - component: {fileID: 1967528521}
   - component: {fileID: 1967528522}
   - component: {fileID: 1967528523}
+  - component: {fileID: 1967528524}
+  - component: {fileID: 1967528525}
   m_Layer: 0
   m_Name: GameManager
   m_TagString: Untagged
@@ -5046,6 +4991,7 @@ MonoBehaviour:
   gameOverGrey: {fileID: 637509426}
   restartGameButton: {fileID: 1814959225}
   gameOverSprite: {fileID: -6899527831451061053, guid: 01c0a31802c444616bedd5eb32b08efb, type: 3}
+  extraEnemiesPerPlayer: 0.5
 --- !u!114 &1967528523
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5069,6 +5015,46 @@ MonoBehaviour:
   lowHealthVignette: {fileID: 1370046163}
   cameraFollow: {fileID: 519420033}
   shop: {fileID: 931515352}
+--- !u!114 &1967528524
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1967528517}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
+  GlobalObjectIdHash: 1356567989
+  InScenePlacedSourceGlobalObjectIdHash: 0
+  m_InScenePlacedDisabledByDefault: 0
+  DeferredDespawnTick: 0
+  Ownership: 1
+  AlwaysReplicateAsRoot: 0
+  SynchronizeTransform: 1
+  m_InScenePlaced: 1
+  ActiveSceneSynchronization: 0
+  SceneMigrationSynchronization: 0
+  SpawnWithObservers: 1
+  DontDestroyWithOwner: 0
+  AutoObjectParentSync: 1
+  SyncOwnerTransformWhenParented: 1
+  AllowOwnerToParent: 0
+--- !u!114 &1967528525
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1967528517}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cab721cb158ca4363bee25596db70455, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LevelNetwork
+  ShowTopMostFoldoutHeaderGroup: 1
 --- !u!1 &2100193168
 GameObject:
   m_ObjectHideFlags: 0
@@ -5157,6 +5143,5 @@ SceneRoots:
   - {fileID: 931515356}
   - {fileID: 25403156}
   - {fileID: 730588173}
-  - {fileID: 173078842}
   - {fileID: 551101600}
   - {fileID: 1485075433}

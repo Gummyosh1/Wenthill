@@ -33,6 +33,7 @@ public class GhostMove : MonoBehaviour
 
     // True while the Ghost is faded out. The slash can't hit it then.
     public bool IsFadedOut { get; private set; }
+    private float visibleAlpha = 1f;
 
 
     private void OnEnable()
@@ -77,11 +78,23 @@ public class GhostMove : MonoBehaviour
         groundFilter.useNormalAngle = true;
         groundFilter.SetNormalAngle(45f, 135f);
 
-        StartCoroutine(phaseOut());
+        visibleAlpha = spriteRenderer.color.a;
+
+        // The host decides when Ghosts fade. Clients follow it through EnemyNetwork.
+        if (NetRole.IsAuthority)
+        {
+            StartCoroutine(phaseOut());
+        }
     }
 
     void FixedUpdate()
     {
+        // In a network game only the host runs enemies; clients see the synced copy.
+        if (!NetRole.IsAuthority)
+        {
+            return;
+        }
+
         // Fall faster than we rise, so jumps don't hang in the air.
         if (rb.linearVelocity.y < 0f)
         {
@@ -209,17 +222,27 @@ public class GhostMove : MonoBehaviour
     {
         while (true)
         {
-            float priorOpacity = spriteRenderer.color.a;
-            spriteRenderer.color = new Color (spriteRenderer.color.r, spriteRenderer.color.g, spriteRenderer.color.b, 0.05f);
-            SetColliderInvisible(true);
-            IsFadedOut = true;
+            SetFaded(true);
             yield return new WaitForSeconds(1.5f);
-            spriteRenderer.color = new Color (spriteRenderer.color.r, spriteRenderer.color.g, spriteRenderer.color.b, priorOpacity);
-            SetColliderInvisible(false);
-            IsFadedOut = false;
+            SetFaded(false);
             yield return new WaitForSeconds(3f);
         }
         
+    }
+
+    // Fades the Ghost out (see-through, players pass through it, attacks miss) or back in.
+    // The host's phaseOut calls this; on clients EnemyNetwork calls it to match the host.
+    public void SetFaded(bool faded)
+    {
+        if (spriteRenderer == null)
+        {
+            return;
+        }
+
+        Color color = spriteRenderer.color;
+        spriteRenderer.color = new Color(color.r, color.g, color.b, faded ? 0.05f : visibleAlpha);
+        SetColliderInvisible(faded);
+        IsFadedOut = faded;
     }
 
     private void SetColliderInvisible(bool invisible)

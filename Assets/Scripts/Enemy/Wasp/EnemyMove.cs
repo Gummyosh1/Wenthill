@@ -46,6 +46,12 @@ public class EnemyMove : MonoBehaviour
 
     void FixedUpdate()
     {
+        // In a network game only the host runs enemies; clients see the synced copy.
+        if (!NetRole.IsAuthority)
+        {
+            return;
+        }
+
         // Fall faster than we rise, so jumps don't hang in the air.
         if (rb.linearVelocity.y < 0f)
         {

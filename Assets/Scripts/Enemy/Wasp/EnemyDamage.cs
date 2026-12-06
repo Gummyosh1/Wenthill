@@ -20,6 +20,12 @@ public class EnemyDamage : MonoBehaviour
 
     void OnCollisionEnter2D(Collision2D collision)
     {
+        // Only the host decides hits.
+        if (!NetRole.IsAuthority)
+        {
+            return;
+        }
+
         Debug.Log("Hit: " + collision.gameObject.name);
         TryDamagePlayer(collision);
     }
@@ -28,6 +34,11 @@ public class EnemyDamage : MonoBehaviour
     // PlayerHealth ignores the extra calls while the player is still invincible.
     void OnCollisionStay2D(Collision2D collision)
     {
+        if (!NetRole.IsAuthority)
+        {
+            return;
+        }
+
         TryDamagePlayer(collision);
     }
 
@@ -46,6 +57,19 @@ public class EnemyDamage : MonoBehaviour
             return;
         }
 
+        // Until Stage 4, only the host's own player takes damage. Another player's copy
+        // on the host is moved by that player's machine, so the host can't knock it back.
+        // (Wasps still blow up on contact with anyone.)
+        PlayerMove playerMove = playerHealth.GetComponent<PlayerMove>();
+        if (playerMove != null && !playerMove.IsLocallyControlled)
+        {
+            if (isWasp)
+            {
+                enemyHealth.Die();
+            }
+            return;
+        }
+
         damageManager.enemyDealDamage(playerHealth, damage, transform.position, knockbackSpeed, knockbackLift, knockbackDuration);
 
         // Wasps blow up on contact, like they do at the tower. (If the player is still
@@ -58,6 +82,11 @@ public class EnemyDamage : MonoBehaviour
 
     private void OnTriggerEnter2D(Collider2D other)
     {
+        if (!NetRole.IsAuthority)
+        {
+            return;
+        }
+
         if (other.gameObject.name == "Mask")
         {
             if (enemyHealth.IsDying)

@@ -9,6 +9,7 @@ public class EnemyHealth : MonoBehaviour
     private EnemyMove enemyMove;
     private GhostMove ghostMove;
     private Rigidbody2D rb;
+    private EnemyNetwork enemyNetwork;
 
     private SpriteRenderer explosionRenderer;
     public Sprite[] explosionList;
@@ -35,6 +36,7 @@ public class EnemyHealth : MonoBehaviour
     {
         spriteRenderer = GetComponent<SpriteRenderer>();
         rb = GetComponent<Rigidbody2D>();
+        enemyNetwork = GetComponent<EnemyNetwork>();
         baseColor = spriteRenderer.color;
         if (gameObject.name.Contains("Wasp"))
         {
@@ -53,7 +55,8 @@ public class EnemyHealth : MonoBehaviour
 
     public void TakeDamage(int damage)
     {
-        if (isDying)
+        // Only the host changes enemy health. (Client attacks reach the host in Stage 3.)
+        if (!NetRole.IsAuthority || isDying)
         {
             return;
         }
@@ -76,7 +79,7 @@ public class EnemyHealth : MonoBehaviour
     // Damage plus a push away from sourcePosition (the player for the slash, the hat for the hat).
     public void TakeDamage(int damage, Vector2 sourcePosition, float knockbackDistance, float knockbackDuration)
     {
-        if (isDying)
+        if (!NetRole.IsAuthority || isDying)
         {
             return;
         }
@@ -121,7 +124,16 @@ public class EnemyHealth : MonoBehaviour
 
     public void Die()
     {
+        if (!NetRole.IsAuthority || isDying)
+        {
+            return;
+        }
+
         isDying = true;
+        if (enemyNetwork != null)
+        {
+            enemyNetwork.SendDeath();
+        }
         if (enemyMove != null)
         {
             enemyMove.DeathSlow();
@@ -130,6 +142,18 @@ public class EnemyHealth : MonoBehaviour
         {
             ghostMove.DeathSlow();
         }
+        StartCoroutine(PlayExplosion());
+    }
+
+    // Clients: play the explosion the host told us about. The host removes the
+    // enemy for everyone when its own explosion ends.
+    public void PlayDeathVisuals()
+    {
+        if (isDying)
+        {
+            return;
+        }
+        isDying = true;
         StartCoroutine(PlayExplosion());
     }
 
@@ -182,6 +206,22 @@ public class EnemyHealth : MonoBehaviour
                 spriteRenderer.enabled = false;
             }
             yield return frameDelay;
+        }
+
+        RemoveEnemy();
+    }
+
+    private void RemoveEnemy()
+    {
+        Unity.Netcode.NetworkObject networkObject = GetComponent<Unity.Netcode.NetworkObject>();
+        if (networkObject != null && networkObject.IsSpawned)
+        {
+            // Networked: only the host removes it, which removes it on every screen.
+            if (NetRole.IsNetworkServer)
+            {
+                networkObject.Despawn(true);
+            }
+            return;
         }
 
         Destroy(gameObject);
