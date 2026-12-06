@@ -25,6 +25,11 @@ public class EnemyHealth : MonoBehaviour
     // The enemy's real color, saved once so repeated hits can't leave it stuck red.
     private Color baseColor;
 
+    // The color the enemy flashes when hit. Set per prefab in the Inspector
+    // (Wasps use black since they're already red). Only darker colors show,
+    // because the sprite's color multiplies the art: white looks like no change.
+    public Color hitFlashColor = Color.red;
+
 
     public void Start()
     {
@@ -131,21 +136,21 @@ public class EnemyHealth : MonoBehaviour
     public IEnumerator takeDamageAnimation()
     {
         float transitionTime = 0.08f;
-        Color red = new Color(1f, 0f, 0f);
+        Color flash = hitFlashColor;
 
-        // Quickly fade to red.
+        // Quickly fade to the flash color.
         for (float t = 0; t < transitionTime; t += Time.deltaTime)
         {
-            SetTint(Color.Lerp(baseColor, red, t / transitionTime));
+            SetTint(Color.Lerp(baseColor, flash, t / transitionTime));
             yield return null;
         }
 
-        SetTint(red);
+        SetTint(flash);
 
         // Fade back to the normal color.
         for (float t = 0; t < transitionTime; t += Time.deltaTime)
         {
-            SetTint(Color.Lerp(red, baseColor, t / transitionTime));
+            SetTint(Color.Lerp(flash, baseColor, t / transitionTime));
             yield return null;
         }
 

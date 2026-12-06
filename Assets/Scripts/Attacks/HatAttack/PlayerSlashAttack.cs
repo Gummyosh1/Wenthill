@@ -12,7 +12,7 @@ public class PlayerSlashAttack : MonoBehaviour
     public bool spritesFaceRight = true;
 
     [Header("Damage")]
-    [NonSerialized] public int damage = 1;
+    [NonSerialized] public int damage = 5;
     // Which frame of slashSprites (0 = first) checks for enemies.
     public int hitFrame = 1;
     public float cooldown = 0.2f;
@@ -26,6 +26,7 @@ public class PlayerSlashAttack : MonoBehaviour
     private Vector3 slashOffsetRight;
     private Vector3 slashOffsetLeft;
     private Coroutine slashRoutine = null;
+    private PlayerMove playerMove;
 
     // The slash that is playing right now, held in place every frame by LateUpdate.
     private Transform activePoint;
@@ -39,6 +40,7 @@ public class PlayerSlashAttack : MonoBehaviour
 
     public void Start()
     {
+        playerMove = GetComponent<PlayerMove>();
         slashPointRight = GameObject.Find("SlashPointRight").transform;
         slashPointLeft = GameObject.Find("SlashPointLeft").transform;
         slashRendererRight = GetSlashRenderer(slashPointRight);
@@ -79,12 +81,21 @@ public class PlayerSlashAttack : MonoBehaviour
             return;
         }
 
-        // Which side of the player did the player click? This alone decides the slash
-        // direction, no matter which way the player is facing or moving.
-        Vector3 mouseWorld = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-        bool clickedRight = mouseWorld.x >= transform.position.x;
+        // Moving: slash the way the player is facing.
+        // Standing still: slash toward the side the mouse is on.
+        // Either way the side is locked in here, so turning mid-slash doesn't change it.
+        bool slashRight;
+        if (playerMove != null && playerMove.isMoving)
+        {
+            slashRight = playerMove.getIsFacingRight();
+        }
+        else
+        {
+            Vector3 mouseWorld = Camera.main.ScreenToWorldPoint(Input.mousePosition);
+            slashRight = mouseWorld.x >= transform.position.x;
+        }
 
-        slashRoutine = StartCoroutine(attackCoroutine(clickedRight));
+        slashRoutine = StartCoroutine(attackCoroutine(slashRight));
     }
 
     // The slash points are children of the Player, and the Player flips by setting

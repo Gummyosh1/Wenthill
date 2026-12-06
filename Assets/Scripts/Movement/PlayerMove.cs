@@ -11,6 +11,7 @@ public class PlayerMove : MonoBehaviour
     public LayerMask groundLayer;
     public TrailRenderer trailRenderer;
     private CircleCollider2D playerCollider;
+    private LevelManager levelManager;
 
     //DASHING
     private bool canDash = true;
@@ -52,10 +53,18 @@ public class PlayerMove : MonoBehaviour
     private void Awake()
     {
         playerCollider = GetComponent<CircleCollider2D>();
+        levelManager = FindAnyObjectByType<LevelManager>();
     }
 
     public void Update()
     {
+        // Game over: ignore all movement input and let the player come to a stop.
+        if (levelManager.isGameOver)
+        {
+            horizontal = 0f;
+            return;
+        }
+
         if (isDashing || IsKnockedBack)
         {
             return;
@@ -103,7 +112,7 @@ public class PlayerMove : MonoBehaviour
         }
 
 
-        if (canSlide && Input.GetKey(KeyCode.Tab))
+        if (canSlide && Input.GetKey(KeyCode.Tab) && !levelManager.isGameOver)
         {
             if (slidingCoroutine == null)
             {
@@ -173,7 +182,7 @@ public class PlayerMove : MonoBehaviour
         }
     }
 
-    private bool IsGrounded()
+    public bool IsGrounded()
     {
         return Physics2D.OverlapCircle(groundCheck.position, 0.2f, groundLayer);
     }
@@ -192,6 +201,12 @@ public class PlayerMove : MonoBehaviour
             localScale.x *= -1f;
             transform.localScale = localScale;
         }
+    }
+
+    // Normal walking speed (not sliding). The thrown hat flies at a multiple of this.
+    public float getWalkSpeed()
+    {
+        return speed;
     }
 
     public bool getIsFacingRight()

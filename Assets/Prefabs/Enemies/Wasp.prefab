@@ -281,6 +281,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a00b725ce78cc496c9bc3be1d91b2087, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyHealth
+  hitFlashColor: {r: 0, g: 0, b: 0, a: 1}
   explosionList:
   - {fileID: -5713448106244572144, guid: 5dda6d609c8ac4297a8b6d4fb9b8c9dc, type: 3}
   - {fileID: 7568578774837815423, guid: 85eacfbd475054057808180d03518963, type: 3}

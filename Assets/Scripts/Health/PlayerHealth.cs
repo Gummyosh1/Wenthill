@@ -7,6 +7,7 @@ using UnityEngine.UI;
 public class PlayerHealth : MonoBehaviour
 {
     private PlayerMove playerMove;
+    private LevelManager levelManager;
     [NonSerialized] public int currentHealth;
     [NonSerialized] public int maxHealth = 7;
     [NonSerialized] public bool isAlive = true;
@@ -31,6 +32,15 @@ public class PlayerHealth : MonoBehaviour
     private int lowHealthThreshold = 2;
     private bool wasLowHealth;
 
+    //HIT FLASH
+    // The color the player flashes when an enemy hits them. The sprite's color
+    // multiplies the art, so darker/stronger colors show best.
+    public Color hitFlashColor = Color.red;
+    private SpriteRenderer spriteRenderer;
+    // The player's real color, saved once so repeated hits can't leave it stuck red.
+    private Color baseColor;
+    private Coroutine hitFlashRoutine;
+
 
     public void Start()
     {
@@ -41,6 +51,9 @@ public class PlayerHealth : MonoBehaviour
             heartAnimationRoutines[i] = StartCoroutine(heartAnimation(hearts[i]));
         }
         playerMove = GetComponent<PlayerMove>();
+        levelManager = FindAnyObjectByType<LevelManager>();
+        spriteRenderer = GetComponent<SpriteRenderer>();
+        baseColor = spriteRenderer.color;
     }
 
     private void LateUpdate()
@@ -60,7 +73,7 @@ public class PlayerHealth : MonoBehaviour
 
     public void TakeDamage(int damage, Vector2 attackerPosition, float knockbackSpeed, float knockbackLift, float knockbackDuration)
     {
-        if (isInvincible || Time.time < hitInvulnerableUntil)
+        if (!isAlive || isInvincible || Time.time < hitInvulnerableUntil)
         {
             return;
         }
@@ -72,6 +85,8 @@ public class PlayerHealth : MonoBehaviour
         {
             currentHealth = 0;
             isAlive = false;
+            // Dying ends the game, the same as the tower dying.
+            levelManager.endGame();
         }
         else
         {
@@ -96,6 +111,47 @@ public class PlayerHealth : MonoBehaviour
         Vector2 hitDirection = (Vector2)transform.position - attackerPosition;
         hitInvulnerableUntil = Time.time + knockbackDuration + postKnockbackIFrames;
         playerMove.ApplyKnockback(hitDirection, knockbackDuration, knockbackSpeed, knockbackLift);
+
+        // Restart the flash on every hit so it never gets stuck partway.
+        if (hitFlashRoutine != null)
+        {
+            StopCoroutine(hitFlashRoutine);
+        }
+        hitFlashRoutine = StartCoroutine(hitFlash());
+    }
+
+    private IEnumerator hitFlash()
+    {
+        float fadeInTime = 0.05f;
+        float holdTime = 0.1f;
+        float fadeOutTime = 0.2f;
+
+        // Quickly turn red.
+        for (float t = 0; t < fadeInTime; t += Time.deltaTime)
+        {
+            SetTint(Color.Lerp(baseColor, hitFlashColor, t / fadeInTime));
+            yield return null;
+        }
+
+        // Stay red for a moment so the hit reads clearly.
+        SetTint(hitFlashColor);
+        yield return new WaitForSeconds(holdTime);
+
+        // Fade back to the normal color.
+        for (float t = 0; t < fadeOutTime; t += Time.deltaTime)
+        {
+            SetTint(Color.Lerp(hitFlashColor, baseColor, t / fadeOutTime));
+            yield return null;
+        }
+
+        SetTint(baseColor);
+        hitFlashRoutine = null;
+    }
+
+    // Changes only the red/green/blue and keeps the current transparency.
+    private void SetTint(Color tint)
+    {
+        spriteRenderer.color = new Color(tint.r, tint.g, tint.b, spriteRenderer.color.a);
     }
 
     public IEnumerator heartAnimation(Image heart)
