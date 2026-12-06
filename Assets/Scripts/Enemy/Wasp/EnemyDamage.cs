@@ -33,12 +33,20 @@ public class EnemyDamage : MonoBehaviour
 
     private void TryDamagePlayer(Collision2D collision)
     {
-        if (collision.gameObject.name != "Player" || enemyHealth.IsDying)
+        if (enemyHealth.IsDying)
         {
             return;
         }
 
-        damageManager.enemyDealDamage(damage, transform.position, knockbackSpeed, knockbackLift, knockbackDuration);
+        // Any player counts, not just the one named "Player" (spawned players are
+        // called "Player(Clone)").
+        PlayerHealth playerHealth = collision.gameObject.GetComponentInParent<PlayerHealth>();
+        if (playerHealth == null)
+        {
+            return;
+        }
+
+        damageManager.enemyDealDamage(playerHealth, damage, transform.position, knockbackSpeed, knockbackLift, knockbackDuration);
 
         // Wasps blow up on contact, like they do at the tower. (If the player is still
         // invincible the damage is skipped, but the Wasp still explodes.) Ghosts keep going.

@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -42,22 +41,78 @@ public class PlayerHealth : MonoBehaviour
     private Coroutine hitFlashRoutine;
 
 
-    public void Start()
+    private void Awake()
     {
         currentHealth = maxHealth;
-        for (int i = 0; i < hearts.Length; i++)
-        {
-            hearts[i].sprite = heartSprites[0];
-            heartAnimationRoutines[i] = StartCoroutine(heartAnimation(hearts[i]));
-        }
+    }
+
+    // Every player adds itself to the PlayerRegistry, so enemies can find all players.
+    private void OnEnable()
+    {
+        PlayerRegistry.Register(this);
+    }
+
+    private void OnDisable()
+    {
+        PlayerRegistry.Unregister(this);
+    }
+
+    public void Start()
+    {
+        StartHeartAnimations();
         playerMove = GetComponent<PlayerMove>();
         levelManager = FindAnyObjectByType<LevelManager>();
         spriteRenderer = GetComponent<SpriteRenderer>();
         baseColor = spriteRenderer.color;
     }
 
+    // Called by PlayerHud for the player at this screen. Other players' copies are
+    // never bound, so they have no hearts, vignette or camera to update.
+    public void BindHud(Image[] hudHearts, Image vignette, CameraFollow followCamera)
+    {
+        hearts = hudHearts;
+        lowHealthVignette = vignette;
+        cameraFollow = followCamera;
+        StartHeartAnimations();
+    }
+
+    // Shows full hearts (animated) up to the current health, empty hearts after.
+    // Safe to call more than once: it stops the old animations first.
+    private void StartHeartAnimations()
+    {
+        if (hearts == null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < hearts.Length && i < heartAnimationRoutines.Length; i++)
+        {
+            if (heartAnimationRoutines[i] != null)
+            {
+                StopCoroutine(heartAnimationRoutines[i]);
+                heartAnimationRoutines[i] = null;
+            }
+
+            if (i < currentHealth)
+            {
+                hearts[i].sprite = heartSprites[0];
+                heartAnimationRoutines[i] = StartCoroutine(heartAnimation(hearts[i]));
+            }
+            else
+            {
+                hearts[i].sprite = emptyHeartSprite;
+            }
+        }
+    }
+
     private void LateUpdate()
     {
+        // Only the player at this screen has a vignette and camera.
+        if (lowHealthVignette == null)
+        {
+            return;
+        }
+
         bool isLowHealth = isAlive && currentHealth <= lowHealthThreshold;
 
         Color color = lowHealthVignette.color;
@@ -65,7 +120,7 @@ public class PlayerHealth : MonoBehaviour
         color.a = Mathf.MoveTowards(color.a, targetAlpha, 3f * Time.deltaTime);
         lowHealthVignette.color = color;
 
-        if (isLowHealth && !wasLowHealth)
+        if (isLowHealth && !wasLowHealth && cameraFollow != null)
             cameraFollow.PlayLowHealthShake();
 
         wasLowHealth = isLowHealth;
@@ -93,7 +148,7 @@ public class PlayerHealth : MonoBehaviour
             isAlive = true;
         }
 
-        for (int i = currentHealth; i < maxHealth; i++)
+        for (int i = currentHealth; i < maxHealth && hearts != null && i < hearts.Length; i++)
         {
             if (hearts[i].sprite != emptyHeartSprite)
             {

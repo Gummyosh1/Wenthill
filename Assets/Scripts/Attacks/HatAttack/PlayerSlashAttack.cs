@@ -41,8 +41,9 @@ public class PlayerSlashAttack : MonoBehaviour
     public void Start()
     {
         playerMove = GetComponent<PlayerMove>();
-        slashPointRight = GameObject.Find("SlashPointRight").transform;
-        slashPointLeft = GameObject.Find("SlashPointLeft").transform;
+        // Look inside this player only, so each player slashes from their own points.
+        slashPointRight = PlayerChildFinder.Find(transform, "SlashPointRight");
+        slashPointLeft = PlayerChildFinder.Find(transform, "SlashPointLeft");
         slashRendererRight = GetSlashRenderer(slashPointRight);
         slashRendererLeft = GetSlashRenderer(slashPointLeft);
         slashRendererRight.enabled = false;

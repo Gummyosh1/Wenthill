@@ -18,7 +18,7 @@ public class PlayerAttackManager : MonoBehaviour
     public void Update()
     {
         // No attacking while the shop is open or after the game ends.
-        if (shop.activeSelf || levelManager.isGameOver)
+        if ((shop != null && shop.activeSelf) || levelManager.isGameOver)
         {
             return;
         }

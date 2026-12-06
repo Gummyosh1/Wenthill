@@ -5,7 +5,8 @@ using UnityEngine;
 
 public class HatProjectile : MonoBehaviour
 {
-    private PlayerHatAttack playerHatAttack;
+    // The player who threw this hat. Set by PlayerHatAttack right after Instantiate.
+    [NonSerialized] public PlayerHatAttack thrower;
     [NonSerialized] public bool right = false;
     [NonSerialized] public int damage = 5;
 
@@ -60,11 +61,9 @@ public class HatProjectile : MonoBehaviour
 
     void Start()
     {
-        GameObject player = GameObject.Find("Player");
-        playerHatAttack = player.GetComponent<PlayerHatAttack>();
-        speed = player.GetComponent<PlayerMove>().getWalkSpeed() * speedMultiplier;
+        speed = thrower.GetComponent<PlayerMove>().getWalkSpeed() * speedMultiplier;
 
-        // 'right' is set by PlayerHatAttack after Instantiate, so read it here, not in Awake.
+        // 'thrower' and 'right' are set by PlayerHatAttack after Instantiate, so read it here, not in Awake.
         direction = right ? 1f : -1f;
 
         spawnBufferRoutine = StartCoroutine(spawnBuffer());
@@ -132,9 +131,10 @@ public class HatProjectile : MonoBehaviour
         {
             hitEnemy(other);
         }
-        else if (other.gameObject.name == "Player" && canPickUp)
+        else if (canPickUp && thrower != null && other.GetComponentInParent<PlayerHatAttack>() == thrower)
         {
-            playerHatAttack.hatInstance = null;
+            // Only the player who threw it can catch it.
+            thrower.hatInstance = null;
             Destroy(gameObject);
         }
     }
@@ -196,7 +196,10 @@ public class HatProjectile : MonoBehaviour
     public IEnumerator hatTimeout()
     {
         yield return new WaitForSeconds(timeout);
-        playerHatAttack.hatInstance = null;
+        if (thrower != null)
+        {
+            thrower.hatInstance = null;
+        }
         Destroy(gameObject);
     }
 }

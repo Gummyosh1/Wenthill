@@ -8,7 +8,6 @@ public class GhostMove : MonoBehaviour
     public Transform triggerTarget;
     private SpriteRenderer spriteRenderer;
     private BoxCollider2D boxCollider;
-    private Collider2D playerCollider;
 
     private float speed = 3f;
     private float triggerRange = 4f;
@@ -40,11 +39,9 @@ public class GhostMove : MonoBehaviour
     {
         spriteRenderer = GetComponent<SpriteRenderer>();
         boxCollider = GetComponent<BoxCollider2D>();
-        playerCollider = GameObject.Find("Player").GetComponent<Collider2D>();
         enemyHealth = GetComponent<EnemyHealth>();
         rb = GetComponent<Rigidbody2D>();
         target = findTower();
-        triggerTarget = GameObject.Find("Player").transform;
 
         // Physics does the moving now, so make it smooth and remove the floaty drag.
         rb.linearDamping = 0f;
@@ -78,8 +75,14 @@ public class GhostMove : MonoBehaviour
             target = findTower();
         }
 
+        // Chase whichever living player is closest (there can be more than one).
+        PlayerHealth nearestPlayer = PlayerRegistry.GetNearestPlayer(transform.position);
+        triggerTarget = nearestPlayer != null ? nearestPlayer.transform : null;
+
         Transform chaseTarget;
-        float playerDistance = Vector2.Distance(transform.position, triggerTarget.position);
+        float playerDistance = triggerTarget != null
+            ? Vector2.Distance(transform.position, triggerTarget.position)
+            : float.MaxValue;
 
         if (playerDistance < triggerRange)
         {
@@ -196,11 +199,15 @@ public class GhostMove : MonoBehaviour
 
     private void SetColliderInvisible(bool invisible)
     {
-        Physics2D.IgnoreCollision(
-            boxCollider,
-            playerCollider,
-            invisible
-        );
+        // Every player passes through a faded-out Ghost, not just one.
+        foreach (PlayerHealth player in PlayerRegistry.Players)
+        {
+            Collider2D playerCollider = player != null ? player.GetComponent<Collider2D>() : null;
+            if (playerCollider != null)
+            {
+                Physics2D.IgnoreCollision(boxCollider, playerCollider, invisible);
+            }
+        }
 
         // Your visibility changes here.
     }

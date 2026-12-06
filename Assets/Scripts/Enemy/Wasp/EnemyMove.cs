@@ -33,7 +33,6 @@ public class EnemyMove : MonoBehaviour
         enemyHealth = GetComponent<EnemyHealth>();
         rb = GetComponent<Rigidbody2D>();
         target = findTower();
-        triggerTarget = GameObject.Find("Player").transform;
 
         // Physics does the moving now, so make it smooth and remove the floaty drag.
         rb.linearDamping = 0f;
@@ -65,8 +64,14 @@ public class EnemyMove : MonoBehaviour
             target = findTower();
         }
 
+        // Chase whichever living player is closest (there can be more than one).
+        PlayerHealth nearestPlayer = PlayerRegistry.GetNearestPlayer(transform.position);
+        triggerTarget = nearestPlayer != null ? nearestPlayer.transform : null;
+
         Transform chaseTarget;
-        float playerDistance = Vector2.Distance(transform.position, triggerTarget.position);
+        float playerDistance = triggerTarget != null
+            ? Vector2.Distance(transform.position, triggerTarget.position)
+            : float.MaxValue;
 
         if (playerDistance < triggerRange)
         {
