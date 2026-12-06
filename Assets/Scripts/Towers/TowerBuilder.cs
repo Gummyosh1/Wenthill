@@ -1,5 +1,4 @@
 using System.Collections;
-using UnityEditor;
 using UnityEngine;
 
 public class TowerBuilder : MonoBehaviour
@@ -80,6 +79,18 @@ public class TowerBuilder : MonoBehaviour
                 if (canPlace)
                 {
                     isTowerPlacing = false;
+
+                    // In a network game the host builds the real tower for everyone,
+                    // so the preview here is only a stand-in and goes away.
+                    TowerNetwork towerNetwork = GetComponent<TowerNetwork>();
+                    if (TowerNetwork.IsOnline && towerNetwork != null)
+                    {
+                        Vector3 placePosition = newTower.transform.position;
+                        Destroy(newTower);
+                        newTower = null;
+                        towerNetwork.RequestPlaceTower(placePosition);
+                        return;
+                    }
                 }
                 else
                 {

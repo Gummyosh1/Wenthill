@@ -8,7 +8,6 @@ public class GhostMove : MonoBehaviour
     public Transform triggerTarget;
     private SpriteRenderer spriteRenderer;
     private BoxCollider2D boxCollider;
-    private Collider2D playerCollider;
 
     private float speed = 3f;
     private float triggerRange = 4f;
@@ -34,17 +33,41 @@ public class GhostMove : MonoBehaviour
 
     // True while the Ghost is faded out. The slash can't hit it then.
     public bool IsFadedOut { get; private set; }
+    private float visibleAlpha = 1f;
 
+
+    private void OnEnable()
+    {
+        PlayerRegistry.PlayerAdded += OnPlayerAdded;
+    }
+
+    private void OnDisable()
+    {
+        PlayerRegistry.PlayerAdded -= OnPlayerAdded;
+    }
+
+    // A player who joins while this Ghost is faded out can pass through it too.
+    private void OnPlayerAdded(PlayerHealth player)
+    {
+        if (!IsFadedOut || boxCollider == null)
+        {
+            return;
+        }
+
+        Collider2D playerCollider = player.GetComponent<Collider2D>();
+        if (playerCollider != null)
+        {
+            Physics2D.IgnoreCollision(boxCollider, playerCollider, true);
+        }
+    }
 
     public void Start()
     {
         spriteRenderer = GetComponent<SpriteRenderer>();
         boxCollider = GetComponent<BoxCollider2D>();
-        playerCollider = GameObject.Find("Player").GetComponent<Collider2D>();
         enemyHealth = GetComponent<EnemyHealth>();
         rb = GetComponent<Rigidbody2D>();
         target = findTower();
-        triggerTarget = GameObject.Find("Player").transform;
 
         // Physics does the moving now, so make it smooth and remove the floaty drag.
         rb.linearDamping = 0f;
@@ -55,11 +78,23 @@ public class GhostMove : MonoBehaviour
         groundFilter.useNormalAngle = true;
         groundFilter.SetNormalAngle(45f, 135f);
 
-        StartCoroutine(phaseOut());
+        visibleAlpha = spriteRenderer.color.a;
+
+        // The host decides when Ghosts fade. Clients follow it through EnemyNetwork.
+        if (NetRole.IsAuthority)
+        {
+            StartCoroutine(phaseOut());
+        }
     }
 
     void FixedUpdate()
     {
+        // In a network game only the host runs enemies; clients see the synced copy.
+        if (!NetRole.IsAuthority)
+        {
+            return;
+        }
+
         // Fall faster than we rise, so jumps don't hang in the air.
         if (rb.linearVelocity.y < 0f)
         {
@@ -78,8 +113,14 @@ public class GhostMove : MonoBehaviour
             target = findTower();
         }
 
+        // Chase whichever living player is closest (there can be more than one).
+        PlayerHealth nearestPlayer = PlayerRegistry.GetNearestPlayer(transform.position);
+        triggerTarget = nearestPlayer != null ? nearestPlayer.transform : null;
+
         Transform chaseTarget;
-        float playerDistance = Vector2.Distance(transform.position, triggerTarget.position);
+        float playerDistance = triggerTarget != null
+            ? Vector2.Distance(transform.position, triggerTarget.position)
+            : float.MaxValue;
 
         if (playerDistance < triggerRange)
         {
@@ -181,26 +222,40 @@ public class GhostMove : MonoBehaviour
     {
         while (true)
         {
-            float priorOpacity = spriteRenderer.color.a;
-            spriteRenderer.color = new Color (spriteRenderer.color.r, spriteRenderer.color.g, spriteRenderer.color.b, 0.05f);
-            SetColliderInvisible(true);
-            IsFadedOut = true;
+            SetFaded(true);
             yield return new WaitForSeconds(1.5f);
-            spriteRenderer.color = new Color (spriteRenderer.color.r, spriteRenderer.color.g, spriteRenderer.color.b, priorOpacity);
-            SetColliderInvisible(false);
-            IsFadedOut = false;
+            SetFaded(false);
             yield return new WaitForSeconds(3f);
         }
         
     }
 
+    // Fades the Ghost out (see-through, players pass through it, attacks miss) or back in.
+    // The host's phaseOut calls this; on clients EnemyNetwork calls it to match the host.
+    public void SetFaded(bool faded)
+    {
+        if (spriteRenderer == null)
+        {
+            return;
+        }
+
+        Color color = spriteRenderer.color;
+        spriteRenderer.color = new Color(color.r, color.g, color.b, faded ? 0.05f : visibleAlpha);
+        SetColliderInvisible(faded);
+        IsFadedOut = faded;
+    }
+
     private void SetColliderInvisible(bool invisible)
     {
-        Physics2D.IgnoreCollision(
-            boxCollider,
-            playerCollider,
-            invisible
-        );
+        // Every player passes through a faded-out Ghost, not just one.
+        foreach (PlayerHealth player in PlayerRegistry.Players)
+        {
+            Collider2D playerCollider = player != null ? player.GetComponent<Collider2D>() : null;
+            if (playerCollider != null)
+            {
+                Physics2D.IgnoreCollision(boxCollider, playerCollider, invisible);
+            }
+        }
 
         // Your visibility changes here.
     }

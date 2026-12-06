@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using NUnit.Framework;
 using UnityEngine;
 
 public class PlayerMove : MonoBehaviour
@@ -12,6 +11,12 @@ public class PlayerMove : MonoBehaviour
     public TrailRenderer trailRenderer;
     private CircleCollider2D playerCollider;
     private LevelManager levelManager;
+    private PlayerNetwork playerNetwork;
+    private PlayerHealth playerHealth;
+
+    // True on the machine that controls this player. Other players' copies skip
+    // input and physics; their NetworkTransform moves them instead.
+    public bool IsLocallyControlled => playerNetwork == null || playerNetwork.IsLocal;
 
     //DASHING
     private bool canDash = true;
@@ -54,12 +59,22 @@ public class PlayerMove : MonoBehaviour
     {
         playerCollider = GetComponent<CircleCollider2D>();
         levelManager = FindAnyObjectByType<LevelManager>();
+        playerNetwork = GetComponent<PlayerNetwork>();
+        playerHealth = GetComponent<PlayerHealth>();
     }
+
+    // Dead (waiting to respawn) or game over: no movement input.
+    private bool InputBlocked => levelManager.isGameOver || (playerHealth != null && !playerHealth.isAlive);
 
     public void Update()
     {
-        // Game over: ignore all movement input and let the player come to a stop.
-        if (levelManager.isGameOver)
+        if (!IsLocallyControlled)
+        {
+            return;
+        }
+
+        // Game over or dead: ignore all movement input and let the player come to a stop.
+        if (InputBlocked)
         {
             horizontal = 0f;
             return;
@@ -101,6 +116,11 @@ public class PlayerMove : MonoBehaviour
 
     public void FixedUpdate()
     {
+        if (!IsLocallyControlled)
+        {
+            return;
+        }
+
         if (isDashing || IsKnockedBack)
         {
             return;
@@ -112,7 +132,7 @@ public class PlayerMove : MonoBehaviour
         }
 
 
-        if (canSlide && Input.GetKey(KeyCode.Tab) && !levelManager.isGameOver)
+        if (canSlide && Input.GetKey(KeyCode.Tab) && !InputBlocked)
         {
             if (slidingCoroutine == null)
             {

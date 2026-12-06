@@ -5,13 +5,16 @@ using UnityEngine;
 
 public class HatProjectile : MonoBehaviour
 {
-    private PlayerHatAttack playerHatAttack;
+    // The player who threw this hat. Set by PlayerHatAttack right after Instantiate.
+    [NonSerialized] public PlayerHatAttack thrower;
     [NonSerialized] public bool right = false;
     [NonSerialized] public int damage = 5;
 
     // The hat flies at this multiple of the player's walk speed.
     private float speedMultiplier = 1.5f;
     private float speed;
+    private bool initialized;
+    private HatNetwork hatNetwork;
     private float knockbackDistance = 0.75f;
     private float knockbackDuration = 0.15f;
 
@@ -56,16 +59,56 @@ public class HatProjectile : MonoBehaviour
         // Terrain = anything on the Ground layer (one-way platforms are skipped below).
         terrainFilter.SetLayerMask(LayerMask.GetMask("Ground"));
         terrainFilter.useTriggers = false;
+
+        hatNetwork = GetComponent<HatNetwork>();
+    }
+
+    // Speed and direction come from the thrower. Runs on the host (or alone), either
+    // when the hat is spawned on the network or in Start, whichever comes first.
+    public void EnsureInitialized()
+    {
+        if (initialized)
+        {
+            return;
+        }
+        initialized = true;
+        speed = thrower.GetComponent<PlayerMove>().getWalkSpeed() * speedMultiplier;
+        // 'thrower' and 'right' are set by PlayerHatAttack after Instantiate, so read it here, not in Awake.
+        direction = right ? 1f : -1f;
+    }
+
+    public Vector2 Position => rb.position;
+    public float Direction => direction;
+    public float Speed => speed;
+    public bool IsMoving => moving;
+
+    // A joined player's screen: the host says where the hat is and where it's going.
+    // The hat then flies on its own here, so it moves straight away and smoothly.
+    public void ApplyNetworkState(Vector2 position, float newDirection, float newSpeed, bool isMoving)
+    {
+        rb.position = position;
+        transform.position = position;
+        direction = newDirection;
+        speed = newSpeed;
+        moving = isMoving;
     }
 
     void Start()
     {
-        GameObject player = GameObject.Find("Player");
-        playerHatAttack = player.GetComponent<PlayerHatAttack>();
-        speed = player.GetComponent<PlayerMove>().getWalkSpeed() * speedMultiplier;
+        // In a network game the host runs the hat; clients just fly their copy the
+        // same way (see ApplyNetworkState).
+        if (!NetRole.IsAuthority)
+        {
+            return;
+        }
 
-        // 'right' is set by PlayerHatAttack after Instantiate, so read it here, not in Awake.
-        direction = right ? 1f : -1f;
+        // Make sure nothing (like a network component) has turned the hat into a
+        // normal physics body: it must never fall or be pushed, only fly and stop.
+        rb.bodyType = RigidbodyType2D.Kinematic;
+        rb.gravityScale = 0f;
+        rb.linearVelocity = Vector2.zero;
+
+        EnsureInitialized();
 
         spawnBufferRoutine = StartCoroutine(spawnBuffer());
         StartCoroutine(hatTimeout());
@@ -73,11 +116,40 @@ public class HatProjectile : MonoBehaviour
 
     void FixedUpdate()
     {
+        // A joined player's copy: fly, stop at terrain, nothing else.
+        if (!NetRole.IsAuthority)
+        {
+            if (moving && speed > 0f)
+            {
+                Move();
+            }
+            return;
+        }
+
+        // On the host, another player's copy is kinematic (their own machine moves it),
+        // and two kinematic bodies don't trigger each other. So check the catch directly:
+        // same rule as before, the hat has to touch the thrower's collider.
+        if (canPickUp && thrower != null)
+        {
+            Collider2D throwerCollider = thrower.GetComponent<Collider2D>();
+            if (throwerCollider != null && hatCollider.Distance(throwerCollider).isOverlapped)
+            {
+                thrower.hatInstance = null;
+                RemoveHat();
+                return;
+            }
+        }
+
         if (!moving)
         {
             return;
         }
 
+        Move();
+    }
+
+    private void Move()
+    {
         Vector2 dir = new Vector2(direction, 0f);
         float step = speed * Time.fixedDeltaTime;
 
@@ -128,14 +200,20 @@ public class HatProjectile : MonoBehaviour
     // and a player already standing on the hat can pick it up as soon as it's allowed.
     void OnTriggerStay2D(Collider2D other)
     {
+        if (!NetRole.IsAuthority)
+        {
+            return;
+        }
+
         if (other.CompareTag("Enemy"))
         {
             hitEnemy(other);
         }
-        else if (other.gameObject.name == "Player" && canPickUp)
+        else if (canPickUp && thrower != null && other.GetComponentInParent<PlayerHatAttack>() == thrower)
         {
-            playerHatAttack.hatInstance = null;
-            Destroy(gameObject);
+            // Only the player who threw it can catch it.
+            thrower.hatInstance = null;
+            RemoveHat();
         }
     }
 
@@ -165,6 +243,7 @@ public class HatProjectile : MonoBehaviour
 
         // Bounce away from the enemy at the same speed.
         direction = other.transform.position.x >= transform.position.x ? -1f : 1f;
+        SendState();
 
         // Let the player catch it on the way back.
         allowPickUp();
@@ -173,7 +252,21 @@ public class HatProjectile : MonoBehaviour
     private void stopMoving()
     {
         moving = false;
+        // Only the host decides; a joined player's copy just stops and waits.
+        if (!NetRole.IsAuthority)
+        {
+            return;
+        }
         allowPickUp();
+        SendState();
+    }
+
+    private void SendState()
+    {
+        if (hatNetwork != null)
+        {
+            hatNetwork.SendState();
+        }
     }
 
     private void allowPickUp()
@@ -196,7 +289,32 @@ public class HatProjectile : MonoBehaviour
     public IEnumerator hatTimeout()
     {
         yield return new WaitForSeconds(timeout);
-        playerHatAttack.hatInstance = null;
+        if (thrower != null)
+        {
+            thrower.hatInstance = null;
+        }
+        RemoveHat();
+    }
+
+    // Restart: take the hat away and give it back to its thrower. Host or offline only.
+    public void ForceRemove()
+    {
+        if (thrower != null)
+        {
+            thrower.hatInstance = null;
+        }
+        RemoveHat();
+    }
+
+    // Networked: the host despawns it, which removes it on every screen.
+    private void RemoveHat()
+    {
+        Unity.Netcode.NetworkObject networkObject = GetComponent<Unity.Netcode.NetworkObject>();
+        if (networkObject != null && networkObject.IsSpawned)
+        {
+            networkObject.Despawn(true);
+            return;
+        }
         Destroy(gameObject);
     }
 }

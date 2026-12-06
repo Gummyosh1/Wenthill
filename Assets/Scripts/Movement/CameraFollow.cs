@@ -45,14 +45,30 @@ public class CameraFollow : MonoBehaviour
 
     public void Start()
     {
-        playerMove = cameraTarget.GetComponentInParent<PlayerMove>();
-        anchorY = cameraTarget.position.y;
         targetOffsetY = cameraOffset.y;
         pendingOffsetY = cameraOffset.y;
+        if (cameraTarget != null)
+        {
+            SetTarget(cameraTarget);
+        }
+    }
+
+    // Follow this player. PlayerHud calls this with the player at this screen.
+    public void SetTarget(Transform target)
+    {
+        cameraTarget = target;
+        playerMove = target.GetComponentInParent<PlayerMove>();
+        anchorY = target.position.y;
     }
 
     public void LateUpdate()
     {
+        // Nothing to follow yet (in multiplayer, before your player has spawned).
+        if (cameraTarget == null)
+        {
+            return;
+        }
+
         // Remember which offset to use (ground vs. platform). It isn't applied until the player lands,
         // so passing up through a platform doesn't move the camera.
         if (floorToPlatform)

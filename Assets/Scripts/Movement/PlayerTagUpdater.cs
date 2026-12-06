@@ -5,6 +5,12 @@ public class PlayerTagUpdater : MonoBehaviour
     public CameraFollow cameraFollow;
     void OnCollisionEnter2D(Collision2D collision)
     {
+        // Only the player at this screen moves the camera. Set by PlayerHud.
+        if (cameraFollow == null)
+        {
+            return;
+        }
+
         if (collision.gameObject.tag == "BottomGround")
         {
             Debug.Log("Setting to false");
