@@ -9,6 +9,9 @@ using UnityEngine;
 
 // Host / Join panel in the top-right corner.
 //
+// Steam: Host on Steam opens a friends-only Steam lobby; friends join from your invite
+// or from their Friends list (see SteamLobby). Only shown when Steam is running.
+//
 // Online (Relay): Host Online makes a game and shows a short join code; a friend
 // anywhere types the code and presses Join Online. Unity Relay passes the traffic
 // between you, so no port forwarding or IP addresses are needed.
@@ -36,7 +39,7 @@ public class NetworkConnectUI : MonoBehaviour
         }
 
         const float width = 240f;
-        GUILayout.BeginArea(new Rect(Screen.width - width - 10f, 10f, width, 260f), GUI.skin.box);
+        GUILayout.BeginArea(new Rect(Screen.width - width - 10f, 10f, width, 340f), GUI.skin.box);
 
         if (busy)
         {
@@ -56,7 +59,23 @@ public class NetworkConnectUI : MonoBehaviour
 
     private void DrawMenu(NetworkManager manager)
     {
-        GUILayout.Label("Online");
+        SteamLobby steam = SteamLobby.Instance;
+        if (steam != null && steam.IsReady)
+        {
+            GUILayout.Label($"Steam ({steam.PlayerName})");
+            if (GUILayout.Button("Host on Steam"))
+            {
+                steam.HostOnSteam();
+            }
+            GUILayout.Label("Friends join from your invite or their Friends list.");
+            if (!string.IsNullOrEmpty(steam.Status))
+            {
+                GUILayout.Label(steam.Status);
+            }
+            GUILayout.Space(6f);
+        }
+
+        GUILayout.Label("Online (code)");
         if (GUILayout.Button("Host Online"))
         {
             _ = HostOnline();
@@ -84,12 +103,14 @@ public class NetworkConnectUI : MonoBehaviour
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Host"))
             {
+                SteamLobby.UseUnityTransport(manager);
                 // Listen on every network interface, so other computers on the LAN can join too.
                 SetConnection(manager, "127.0.0.1", "0.0.0.0");
                 manager.StartHost();
             }
             if (GUILayout.Button("Join"))
             {
+                SteamLobby.UseUnityTransport(manager);
                 SetConnection(manager, address, null);
                 manager.StartClient();
             }
@@ -104,6 +125,19 @@ public class NetworkConnectUI : MonoBehaviour
             : "Connecting...";
         GUILayout.Label(state);
         GUILayout.Label($"Players: {PlayerRegistry.Players.Count}");
+
+        SteamLobby steam = SteamLobby.Instance;
+        if (steam != null && steam.InLobby)
+        {
+            if (manager.IsHost && GUILayout.Button("Invite friends (Steam)"))
+            {
+                steam.InviteFriends();
+            }
+        }
+        else if (steam != null && !string.IsNullOrEmpty(steam.Status))
+        {
+            GUILayout.Label(steam.Status);
+        }
 
         if (session != null && !string.IsNullOrEmpty(session.Code))
         {
@@ -128,6 +162,7 @@ public class NetworkConnectUI : MonoBehaviour
         status = "Creating game...";
         try
         {
+            SteamLobby.UseUnityTransport(NetworkManager.Singleton);
             await SignIn();
             SessionOptions options = new SessionOptions { MaxPlayers = maxPlayers }.WithRelayNetwork();
             // Starts the host through Relay on its own.
@@ -149,6 +184,7 @@ public class NetworkConnectUI : MonoBehaviour
         status = "Joining " + code + "...";
         try
         {
+            SteamLobby.UseUnityTransport(NetworkManager.Singleton);
             await SignIn();
             // Connects to the host through Relay on its own.
             session = await MultiplayerService.Instance.JoinSessionByCodeAsync(code);
@@ -204,6 +240,10 @@ public class NetworkConnectUI : MonoBehaviour
         if (manager != null && (manager.IsClient || manager.IsServer))
         {
             manager.Shutdown();
+        }
+        if (SteamLobby.Instance != null)
+        {
+            SteamLobby.Instance.LeaveLobby();
         }
     }
 
