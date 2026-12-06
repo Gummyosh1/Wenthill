@@ -1,6 +1,6 @@
 using System;
 using System.Collections;
-using System.Linq.Expressions;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class HatProjectile : MonoBehaviour
@@ -8,73 +8,189 @@ public class HatProjectile : MonoBehaviour
     private PlayerHatAttack playerHatAttack;
     [NonSerialized] public bool right = false;
     [NonSerialized] public int damage = 5;
-    private float speed = 4f;
+
+    // The hat flies at this multiple of the player's walk speed.
+    private float speedMultiplier = 1.5f;
+    private float speed;
+    private float knockbackDistance = 0.75f;
+    private float knockbackDuration = 0.15f;
+
+    // +1 = moving right, -1 = moving left. Flips each time the hat bounces off an enemy.
+    private float direction;
     private bool moving = true;
-    private bool bufferDone = false;
+
+    // The player can't catch the hat right after throwing it, only after this buffer,
+    // or straight away once it bounces back off an enemy.
+    private bool canPickUp = false;
     private float spawnBufferTimer = 1f;
     private float timeout = 5f;
-    private Coroutine hatAnimation = null;
-    private Coroutine spawnBufferRoutine = null;
+    private Coroutine spawnBufferRoutine;
 
-    public void Start()
+    private Rigidbody2D rb;
+    private Collider2D hatCollider;
+    private ContactFilter2D terrainFilter;
+    private readonly List<RaycastHit2D> castHits = new List<RaycastHit2D>();
+    // Small gap left between the hat and a wall when it stops.
+    private const float skinWidth = 0.02f;
+
+    // The enemy the hat bounced off last. It can't be hit again until the hat
+    // hits a different enemy, so the hat can ping-pong between enemies
+    // but never hits the same one twice in a row.
+    private EnemyHealth lastHitEnemy;
+
+    void Awake()
     {
-        hatAnimation = StartCoroutine(moveHat());
-        playerHatAttack = GameObject.Find("Player").GetComponent<PlayerHatAttack>();
+        hatCollider = GetComponent<Collider2D>();
+
+        // A kinematic Rigidbody lets the hat move with physics and get trigger
+        // events, without gravity or anything pushing it around.
+        rb = GetComponent<Rigidbody2D>();
+        if (rb == null)
+        {
+            rb = gameObject.AddComponent<Rigidbody2D>();
+        }
+        rb.bodyType = RigidbodyType2D.Kinematic;
+        rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+        rb.sleepMode = RigidbodySleepMode2D.NeverSleep;
+
+        // Terrain = anything on the Ground layer (one-way platforms are skipped below).
+        terrainFilter.SetLayerMask(LayerMask.GetMask("Ground"));
+        terrainFilter.useTriggers = false;
+    }
+
+    void Start()
+    {
+        GameObject player = GameObject.Find("Player");
+        playerHatAttack = player.GetComponent<PlayerHatAttack>();
+        speed = player.GetComponent<PlayerMove>().getWalkSpeed() * speedMultiplier;
+
+        // 'right' is set by PlayerHatAttack after Instantiate, so read it here, not in Awake.
+        direction = right ? 1f : -1f;
+
         spawnBufferRoutine = StartCoroutine(spawnBuffer());
         StartCoroutine(hatTimeout());
     }
 
+    void FixedUpdate()
+    {
+        if (!moving)
+        {
+            return;
+        }
 
-    void OnTriggerEnter2D(Collider2D other)
+        Vector2 dir = new Vector2(direction, 0f);
+        float step = speed * Time.fixedDeltaTime;
+
+        // Look ahead one step. If terrain is there, stop right against it.
+        if (findTerrainAhead(dir, step, out float terrainDistance))
+        {
+            rb.MovePosition(rb.position + dir * Mathf.Max(0f, terrainDistance - skinWidth));
+            stopMoving();
+            return;
+        }
+
+        rb.MovePosition(rb.position + dir * step);
+    }
+
+    private bool findTerrainAhead(Vector2 dir, float distance, out float closest)
+    {
+        closest = float.MaxValue;
+        bool found = false;
+
+        int count = hatCollider.Cast(dir, terrainFilter, castHits, distance + skinWidth, true);
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit2D hit = castHits[i];
+
+            // Already overlapping at the start (e.g. a low throw grazing the floor). Not a wall.
+            if (hit.distance <= 0f)
+            {
+                continue;
+            }
+
+            // The hat flies through one-way platforms, like the player can jump through them.
+            if (hit.collider.CompareTag("OneWayPlatform"))
+            {
+                continue;
+            }
+
+            if (hit.distance < closest)
+            {
+                closest = hit.distance;
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
+    // Stay (not Enter) so a Ghost that fades back in while inside the hat still gets hit,
+    // and a player already standing on the hat can pick it up as soon as it's allowed.
+    void OnTriggerStay2D(Collider2D other)
     {
         if (other.CompareTag("Enemy"))
         {
-            moving = false;
-            other.GetComponent<EnemyHealth>().TakeDamage(damage);
+            hitEnemy(other);
         }
-        if (other.gameObject.name == "Player")
+        else if (other.gameObject.name == "Player" && canPickUp)
         {
-            if (bufferDone)
-            {
-                playerHatAttack.hatInstance = null;
-                Destroy(gameObject);
-            }
+            playerHatAttack.hatInstance = null;
+            Destroy(gameObject);
         }
     }
 
-
-    public IEnumerator moveHat()
+    private void hitEnemy(Collider2D other)
     {
-        while (moving)
+        // A hat that has stopped is harmless.
+        if (!moving)
         {
-            if (right)
-            {
-                transform.position += Vector3.right * speed * Time.deltaTime;
-                yield return null;
-            }
-            else
-            {
-                transform.position += Vector3.left * speed * Time.deltaTime;
-                yield return null;
-            }
-            
+            return;
         }
-        yield return new WaitForSeconds(0.3f);
-        dealDamage();
-        bufferDone = true;
-        StopCoroutine(spawnBufferRoutine);
-        spawnBufferRoutine = null;
-        hatAnimation = null;
+
+        EnemyHealth enemy = other.GetComponent<EnemyHealth>();
+        if (enemy == null || enemy.IsDying || enemy == lastHitEnemy)
+        {
+            return;
+        }
+
+        // Faded-out Ghosts can't be hit, same as the slash.
+        GhostMove ghost = other.GetComponent<GhostMove>();
+        if (ghost != null && ghost.IsFadedOut)
+        {
+            return;
+        }
+
+        lastHitEnemy = enemy;
+        enemy.TakeDamage(damage, transform.position, knockbackDistance, knockbackDuration);
+
+        // Bounce away from the enemy at the same speed.
+        direction = other.transform.position.x >= transform.position.x ? -1f : 1f;
+
+        // Let the player catch it on the way back.
+        allowPickUp();
     }
 
-    public IEnumerator hatFall()
+    private void stopMoving()
     {
-        yield return null;
+        moving = false;
+        allowPickUp();
     }
+
+    private void allowPickUp()
+    {
+        canPickUp = true;
+        if (spawnBufferRoutine != null)
+        {
+            StopCoroutine(spawnBufferRoutine);
+            spawnBufferRoutine = null;
+        }
+    }
+
     public IEnumerator spawnBuffer()
     {
         yield return new WaitForSeconds(spawnBufferTimer);
-        bufferDone = true;
+        canPickUp = true;
+        spawnBufferRoutine = null;
     }
 
     public IEnumerator hatTimeout()
@@ -82,10 +198,5 @@ public class HatProjectile : MonoBehaviour
         yield return new WaitForSeconds(timeout);
         playerHatAttack.hatInstance = null;
         Destroy(gameObject);
-    }
-
-    public void dealDamage()
-    {
-        Debug.Log("Dealing damage!");
     }
 }

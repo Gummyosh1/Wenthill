@@ -10,6 +10,8 @@ public class PlayerMove : MonoBehaviour
     public Transform slideCheck;
     public LayerMask groundLayer;
     public TrailRenderer trailRenderer;
+    private CircleCollider2D playerCollider;
+    private LevelManager levelManager;
 
     //DASHING
     private bool canDash = true;
@@ -38,20 +40,38 @@ public class PlayerMove : MonoBehaviour
     private float horizontal;
     private float speed = 8f;
     private float jumpPower = 16f;
+    private float fallGravityMultiplier = 1.5f; // Extra gravity while falling, so jumps don't hang.
     private bool isFacingRight = true;
     [NonSerialized] public bool isMoving = false;
 
+    //KNOCKBACK
+    public bool IsKnockedBack => Time.time < knockbackUntil;
+    private float knockbackUntil;
+
+
+
+    private void Awake()
+    {
+        playerCollider = GetComponent<CircleCollider2D>();
+        levelManager = FindAnyObjectByType<LevelManager>();
+    }
 
     public void Update()
     {
-        if (isDashing)
+        // Game over: ignore all movement input and let the player come to a stop.
+        if (levelManager.isGameOver)
+        {
+            horizontal = 0f;
+            return;
+        }
+
+        if (isDashing || IsKnockedBack)
         {
             return;
         }
 
         //MOVEMENT INPUT
         horizontal = Input.GetAxisRaw("Horizontal");
-
 
         //JUMP
         if (Input.GetButtonDown("Jump") && IsGrounded())
@@ -81,7 +101,7 @@ public class PlayerMove : MonoBehaviour
 
     public void FixedUpdate()
     {
-        if (isDashing)
+        if (isDashing || IsKnockedBack)
         {
             return;
         }
@@ -92,7 +112,7 @@ public class PlayerMove : MonoBehaviour
         }
 
 
-        if (canSlide && Input.GetKey(KeyCode.Tab))
+        if (canSlide && Input.GetKey(KeyCode.Tab) && !levelManager.isGameOver)
         {
             if (slidingCoroutine == null)
             {
@@ -115,6 +135,7 @@ public class PlayerMove : MonoBehaviour
 
         bool onWalkableGround =
             groundHit.collider != null &&
+            !Physics2D.GetIgnoreCollision(playerCollider, groundHit.collider) &&
             Vector2.Angle(groundHit.normal, Vector2.up) <= maxSlopeAngle;
 
         if (onWalkableGround && !isJumping && !isSliding)
@@ -132,9 +153,17 @@ public class PlayerMove : MonoBehaviour
         else
         {
             // Preserve vertical velocity during jumps, falls, and slides.
+            float verticalVelocity = rb.linearVelocity.y;
+
+            // Fall faster than we rise.
+            if (verticalVelocity < 0f)
+            {
+                verticalVelocity += Physics2D.gravity.y * rb.gravityScale * (fallGravityMultiplier - 1f) * Time.fixedDeltaTime;
+            }
+
             rb.linearVelocity = new Vector2(
                 horizontal * moveSpeed,
-                rb.linearVelocity.y
+                verticalVelocity
             );
         }
 
@@ -153,7 +182,7 @@ public class PlayerMove : MonoBehaviour
         }
     }
 
-    private bool IsGrounded()
+    public bool IsGrounded()
     {
         return Physics2D.OverlapCircle(groundCheck.position, 0.2f, groundLayer);
     }
@@ -174,9 +203,27 @@ public class PlayerMove : MonoBehaviour
         }
     }
 
+    // Normal walking speed (not sliding). The thrown hat flies at a multiple of this.
+    public float getWalkSpeed()
+    {
+        return speed;
+    }
+
     public bool getIsFacingRight()
     {
         return isFacingRight;
+    }
+
+    public void ApplyKnockback(Vector2 hitDirection, float knockbackDuration, float knockbackSpeed, float knockbackLift)
+    {
+        float horizontalDirection = Mathf.Sign(hitDirection.x);
+
+        knockbackUntil = Time.time + knockbackDuration;
+        isMoving = false;
+        rb.linearVelocity = new Vector2(
+            horizontalDirection * knockbackSpeed,
+            knockbackLift
+        );
     }
 
     private IEnumerator Slide()
