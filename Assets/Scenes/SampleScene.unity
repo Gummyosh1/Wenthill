@@ -2554,6 +2554,22 @@ PrefabInstance:
       propertyPath: m_SortingLayer
       value: 2
       objectReference: {fileID: 0}
+    - target: {fileID: 6412742161554887486, guid: ab7b7e18afb93451ab4a00e0432dab19, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6412742161554887486, guid: ab7b7e18afb93451ab4a00e0432dab19, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 82703451
+      objectReference: {fileID: 0}
+    - target: {fileID: 6412742161554887486, guid: ab7b7e18afb93451ab4a00e0432dab19, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6412742161554887486, guid: ab7b7e18afb93451ab4a00e0432dab19, type: 3}
+      propertyPath: InScenePlacedSourceGlobalObjectIdHash
+      value: 3984860709
+      objectReference: {fileID: 0}
     - target: {fileID: 7129878927429178129, guid: ab7b7e18afb93451ab4a00e0432dab19, type: 3}
       propertyPath: m_Layer
       value: 0
@@ -4895,6 +4911,7 @@ GameObject:
   - component: {fileID: 1967528523}
   - component: {fileID: 1967528524}
   - component: {fileID: 1967528525}
+  - component: {fileID: 1967528526}
   m_Layer: 0
   m_Name: GameManager
   m_TagString: Untagged
@@ -5054,6 +5071,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cab721cb158ca4363bee25596db70455, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LevelNetwork
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &1967528526
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1967528517}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 849a0a7e6382e4fd79db60852ea4eff5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TowerNetwork
   ShowTopMostFoldoutHeaderGroup: 1
 --- !u!1 &2100193168
 GameObject:

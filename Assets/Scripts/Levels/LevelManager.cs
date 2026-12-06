@@ -307,6 +307,12 @@ public class LevelManager : MonoBehaviour
             hat.ForceRemove();
         }
 
+        TowerNetwork towerNetwork = GetComponent<TowerNetwork>();
+        if (towerNetwork != null)
+        {
+            towerNetwork.ClearTowers();
+        }
+
         currentLevel = 1;
         rightSpawn = true;
         ResetLocalUI();

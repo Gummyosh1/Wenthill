@@ -239,6 +239,7 @@ GameObject:
   - component: {fileID: 238389774575056885}
   - component: {fileID: 1256790586583118733}
   - component: {fileID: 1949723858068961419}
+  - component: {fileID: 6412742161554887486}
   m_Layer: 0
   m_Name: PlayerTower
   m_TagString: Untagged
@@ -410,6 +411,33 @@ PolygonCollider2D:
       - {x: -0.615, y: -0.57}
       - {x: 0.53499997, y: -0.57}
   m_UseDelaunayMesh: 1
+--- !u!114 &6412742161554887486
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7506314897289168054}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
+  GlobalObjectIdHash: 0
+  InScenePlacedSourceGlobalObjectIdHash: 0
+  m_InScenePlacedDisabledByDefault: 0
+  DeferredDespawnTick: 0
+  Ownership: 1
+  AlwaysReplicateAsRoot: 0
+  SynchronizeTransform: 1
+  m_InScenePlaced: 0
+  ActiveSceneSynchronization: 0
+  SceneMigrationSynchronization: 1
+  SpawnWithObservers: 1
+  DontDestroyWithOwner: 0
+  AutoObjectParentSync: 1
+  SyncOwnerTransformWhenParented: 1
+  AllowOwnerToParent: 0
 --- !u!1 &8553882547841440184
 GameObject:
   m_ObjectHideFlags: 0
