@@ -112,6 +112,11 @@ public class LevelManager : MonoBehaviour
     // Start Game lives in the shop window. Hide it once the game is running.
     public void HideStartButton()
     {
+        SetStartButtonVisible(false);
+    }
+
+    private void SetStartButtonVisible(bool visible)
+    {
         PlayerHud hud = FindAnyObjectByType<PlayerHud>();
         if (hud == null || hud.shop == null)
         {
@@ -122,7 +127,7 @@ public class LevelManager : MonoBehaviour
         {
             if (child.name == "StartGame")
             {
-                child.gameObject.SetActive(false);
+                child.gameObject.SetActive(visible);
             }
         }
     }
@@ -198,13 +203,47 @@ public class LevelManager : MonoBehaviour
             gameplayCoroutine = null;
         }
 
-        // Clients can't remove networked enemies; the host does it for everyone.
-        // (Game over itself is shared with every screen in Stage 4.)
+        // Clients can't remove networked enemies; the host does it for everyone
+        // and puts the game over screen on every joined player's screen.
         if (!NetRole.IsAuthority)
         {
             return;
         }
 
+        ClearEnemies();
+        if (levelNetwork != null)
+        {
+            levelNetwork.SendGameOver();
+        }
+    }
+
+    // Called on the host (or alone) when a player runs out of hearts. The game is
+    // only lost when every player is down at the same time.
+    public void CheckAllPlayersDown()
+    {
+        if (!NetRole.IsAuthority || isGameOver)
+        {
+            return;
+        }
+
+        IReadOnlyList<PlayerHealth> players = PlayerRegistry.Players;
+        if (players.Count == 0)
+        {
+            return;
+        }
+
+        foreach (PlayerHealth player in players)
+        {
+            if (player != null && player.isAlive)
+            {
+                return;
+            }
+        }
+        endGame();
+    }
+
+    private void ClearEnemies()
+    {
         foreach (GameObject enemy in spawnedEnemies)
         {
             if (enemy == null)
@@ -223,17 +262,94 @@ public class LevelManager : MonoBehaviour
             }
         }
         spawnedEnemies.Clear();
-
     }
 
     // Hook this up to a Button's OnClick to start over after losing.
-    // Reloading the scene puts everything back the way it was when the game
-    // first opened: level, enemies, tower and player health, the shop and towers.
+    // Alone, reloading the scene puts everything back the way it was when the game
+    // first opened. In a network game a reload would drop everyone, so the host
+    // resets the game in place instead; a joined player's Restart asks the host.
     public void RestartGame()
     {
         // Safety net in case anything ever pauses the game (nothing does right now).
         Time.timeScale = 1f;
+
+        if (NetRole.IsClientOnly)
+        {
+            if (levelNetwork != null)
+            {
+                levelNetwork.RequestRestart();
+            }
+            return;
+        }
+
+        if (NetRole.IsNetworkServer)
+        {
+            ResetGame();
+            return;
+        }
+
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    // Host only: back to level 1 with no enemies, a full tower and everyone alive,
+    // waiting for Start Game.
+    private void ResetGame()
+    {
+        if (gameplayCoroutine != null)
+        {
+            StopCoroutine(gameplayCoroutine);
+            gameplayCoroutine = null;
+        }
+
+        ClearEnemies();
+        foreach (HatProjectile hat in FindObjectsByType<HatProjectile>(FindObjectsSortMode.None))
+        {
+            hat.ForceRemove();
+        }
+
+        currentLevel = 1;
+        rightSpawn = true;
+        ResetLocalUI();
+
+        DamageManager damageManager = GetComponent<DamageManager>();
+        if (damageManager != null && damageManager.towerHealth != null)
+        {
+            damageManager.towerHealth.ResetHealth();
+        }
+
+        foreach (PlayerHealth player in PlayerRegistry.Players)
+        {
+            if (player == null)
+            {
+                continue;
+            }
+
+            // Each player respawns on their own machine, which owns their movement.
+            PlayerNetwork playerNetwork = player.GetComponent<PlayerNetwork>();
+            if (playerNetwork != null && playerNetwork.IsSpawned)
+            {
+                playerNetwork.SendResetForNewGame();
+            }
+            else
+            {
+                player.ResetForNewGame();
+            }
+        }
+
+        if (levelNetwork != null)
+        {
+            levelNetwork.SendGameReset();
+        }
+    }
+
+    // Clears the game over screen and brings back Start Game. Runs on every screen.
+    public void ResetLocalUI()
+    {
+        isGameOver = false;
+        levelHolder.gameObject.SetActive(false);
+        gameOverGrey.SetActive(false);
+        restartGameButton.SetActive(false);
+        SetStartButtonVisible(true);
     }
 
     public void nextLevel()

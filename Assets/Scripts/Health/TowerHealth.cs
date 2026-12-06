@@ -42,6 +42,13 @@ public class TowerHealth : MonoBehaviour
     {
         towerHealth -= damage;
 
+        // In a network game, show the new health on every screen.
+        LevelNetwork levelNetwork = levelManager != null ? levelManager.GetComponent<LevelNetwork>() : null;
+        if (levelNetwork != null)
+        {
+            levelNetwork.SetTowerHealth(towerHealth);
+        }
+
 
         if (damage < 0)
         {
@@ -64,6 +71,77 @@ public class TowerHealth : MonoBehaviour
         if (towerHealth <= 0)
         {
             levelManager.endGame();
+        }
+    }
+
+    // A joined player's screen: follow the health the host sends. The host decides
+    // game over, so this never ends the game itself.
+    public void ApplyRemoteHealth(int health)
+    {
+        if (health == towerHealth)
+        {
+            return;
+        }
+
+        bool tookDamage = health < towerHealth;
+        bool healed = health > towerHealth;
+        towerHealth = health;
+
+        // Restart (or a repair): bring the hearts back.
+        if (healed)
+        {
+            RestoreHearts();
+        }
+
+        if (tookDamage && towerMask != null)
+        {
+            if (damageCoroutine == null)
+            {
+                originalColor = towerMask.color;
+            }
+            else
+            {
+                StopCoroutine(damageCoroutine);
+                damageCoroutine = null;
+            }
+            damageCoroutine = StartCoroutine(flashRed());
+        }
+        renderHealth();
+    }
+
+    // Restart: full hearts again, all animating.
+    public void ResetHealth()
+    {
+        towerHealth = maxTowerHealth;
+        RestoreHearts();
+
+        LevelNetwork levelNetwork = levelManager != null ? levelManager.GetComponent<LevelNetwork>() : null;
+        if (levelNetwork != null)
+        {
+            levelNetwork.SetTowerHealth(towerHealth);
+        }
+    }
+
+    // Every heart up to the current health is full and animating again.
+    private void RestoreHearts()
+    {
+        for (int i = 0; i < hearts.Length && i < heartAnimationRoutines.Length; i++)
+        {
+            if (heartAnimationRoutines[i] != null)
+            {
+                StopCoroutine(heartAnimationRoutines[i]);
+                heartAnimationRoutines[i] = null;
+            }
+
+            if (i < towerHealth)
+            {
+                hearts[i].sprite = heartAnimation[0];
+                heartAnimationRoutines[i] = StartCoroutine(heartIdle(hearts[i]));
+            }
+            else
+            {
+                hearts[i].sprite = deadHeart;
+            }
         }
     }
 

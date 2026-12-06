@@ -27,6 +27,12 @@ public class PlayerNetwork : NetworkBehaviour
     // squash through 0 on other screens instead of turning around instantly.
     private readonly NetworkVariable<bool> netFacingRight = new NetworkVariable<bool>(
         true, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    // Health and alive/dead. Each player's own machine applies hits (the host tells
+    // it when an enemy touched it), and everyone else follows these.
+    private readonly NetworkVariable<int> netHealth = new NetworkVariable<int>(
+        7, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    private readonly NetworkVariable<bool> netAlive = new NetworkVariable<bool>(
+        true, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     private readonly NetworkVariable<bool> netTrailOn = new NetworkVariable<bool>(
         false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
@@ -45,6 +51,7 @@ public class PlayerNetwork : NetworkBehaviour
     private TrailRenderer trail;
     private PlayerSlashAttack slashAttack;
     private PlayerHatAttack hatAttack;
+    private PlayerHealth playerHealth;
 
     // The host ignores slash hits on enemies further than this from the attacker
     // (generous, because the host sees the attacker slightly in the past).
@@ -71,6 +78,7 @@ public class PlayerNetwork : NetworkBehaviour
         trail = playerMove != null ? playerMove.trailRenderer : null;
         slashAttack = GetComponent<PlayerSlashAttack>();
         hatAttack = GetComponent<PlayerHatAttack>();
+        playerHealth = GetComponent<PlayerHealth>();
 
         // Facing is sent by netFacingRight instead (see above), so don't sync scale.
         // Set here on every copy, before the player spawns.
@@ -102,21 +110,85 @@ public class PlayerNetwork : NetworkBehaviour
 
         // Host gets spawn point 1, the first player to join gets point 2, and so on.
         int slot = (int)(OwnerClientId % MaxPlayers);
-        Transform spawnPoint = PlayerSpawnPoints.GetSpawnPoint(slot);
-        Vector3 spawnPosition = spawnPoint != null
-            ? spawnPoint.position
-            : transform.position + Vector3.left * SpawnSpacing * slot;
-        transform.position = spawnPosition;
-        if (playerMove != null && playerMove.rb != null)
-        {
-            playerMove.rb.position = spawnPosition;
-        }
+        firstSpawnPosition = transform.position + Vector3.left * SpawnSpacing * slot;
+        MoveTo(GetSpawnPosition(), false);
 
         // Your hearts, low health vignette, camera and shop follow this player.
         PlayerHud hud = FindAnyObjectByType<PlayerHud>();
         if (hud != null)
         {
             hud.BindLocalPlayer(gameObject);
+        }
+    }
+
+    // Where this player (re)spawns: their PlayerSpawnPoints point, or a spot near
+    // where they first appeared if the scene has none.
+    private Vector3 firstSpawnPosition;
+
+    public Vector3 GetSpawnPosition()
+    {
+        int slot = (int)(OwnerClientId % MaxPlayers);
+        Transform spawnPoint = PlayerSpawnPoints.GetSpawnPoint(slot);
+        return spawnPoint != null ? spawnPoint.position : firstSpawnPosition;
+    }
+
+    // Owner: move this player instantly. With teleport, other screens jump straight
+    // there instead of sliding across the map.
+    public void MoveTo(Vector3 position, bool teleport)
+    {
+        if (playerMove != null && playerMove.rb != null)
+        {
+            playerMove.rb.position = position;
+            playerMove.rb.linearVelocity = Vector2.zero;
+        }
+
+        NetworkTransform networkTransform = GetComponent<NetworkTransform>();
+        if (teleport && IsSpawned && networkTransform != null)
+        {
+            networkTransform.Teleport(position, transform.rotation, transform.localScale);
+        }
+        else
+        {
+            transform.position = position;
+        }
+    }
+
+    // ---------------- Damage, death and new games ----------------
+
+    // Host: an enemy touched this (other) player. Their own machine applies the hit,
+    // because it's the one moving them (knockback) and showing their hearts.
+    public void SendHit(int damage, Vector2 hitDirection, float knockbackSpeed, float knockbackLift, float knockbackDuration)
+    {
+        if (IsSpawned && IsServer && !IsOwner)
+        {
+            HitRpc(damage, hitDirection, knockbackSpeed, knockbackLift, knockbackDuration);
+        }
+    }
+
+    [Rpc(SendTo.Owner)]
+    private void HitRpc(int damage, Vector2 hitDirection, float knockbackSpeed, float knockbackLift, float knockbackDuration)
+    {
+        if (playerHealth != null)
+        {
+            playerHealth.ApplyHit(damage, hitDirection, knockbackSpeed, knockbackLift, knockbackDuration);
+        }
+    }
+
+    // Host: start a new game for this player (full health, back at their spawn).
+    public void SendResetForNewGame()
+    {
+        if (IsSpawned && IsServer)
+        {
+            ResetForNewGameRpc();
+        }
+    }
+
+    [Rpc(SendTo.Owner)]
+    private void ResetForNewGameRpc()
+    {
+        if (playerHealth != null)
+        {
+            playerHealth.ResetForNewGame();
         }
     }
 
@@ -204,6 +276,12 @@ public class PlayerNetwork : NetworkBehaviour
             if (netFacingRight.Value != facingRight) netFacingRight.Value = facingRight;
             bool trailOn = trail != null && trail.emitting;
             if (netTrailOn.Value != trailOn) netTrailOn.Value = trailOn;
+
+            if (playerHealth != null)
+            {
+                if (netHealth.Value != playerHealth.currentHealth) netHealth.Value = playerHealth.currentHealth;
+                if (netAlive.Value != playerHealth.isAlive) netAlive.Value = playerHealth.isAlive;
+            }
         }
         else
         {
@@ -211,6 +289,23 @@ public class PlayerNetwork : NetworkBehaviour
             playerMove.isMoving = netIsMoving.Value;
             playerMove.isSliding = netIsSliding.Value;
             if (trail != null) trail.emitting = netTrailOn.Value;
+
+            // Health: flash when they get hurt, hide them while they're dead.
+            if (playerHealth != null)
+            {
+                bool wasAlive = playerHealth.isAlive;
+                playerHealth.ApplyRemoteState(netHealth.Value, netAlive.Value);
+
+                // Host: if that was the last player standing, it's game over.
+                if (IsServer && wasAlive && !netAlive.Value)
+                {
+                    LevelManager levelManager = FindAnyObjectByType<LevelManager>();
+                    if (levelManager != null)
+                    {
+                        levelManager.CheckAllPlayersDown();
+                    }
+                }
+            }
 
             // Turn around instantly.
             Vector3 scale = transform.localScale;

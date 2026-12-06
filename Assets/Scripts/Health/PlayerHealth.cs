@@ -40,6 +40,16 @@ public class PlayerHealth : MonoBehaviour
     private Color baseColor;
     private Coroutine hitFlashRoutine;
 
+    //DEATH AND RESPAWN
+    // A dead player comes back at their spawn point after this many seconds.
+    public float respawnDelay = 5f;
+    // Can't be hurt for this long after respawning.
+    private float respawnProtection = 1f;
+    private Coroutine respawnRoutine;
+    private PlayerNetwork playerNetwork;
+    private PlayerHud boundHud;
+    private Collider2D bodyCollider;
+
 
     private void Awake()
     {
@@ -64,6 +74,8 @@ public class PlayerHealth : MonoBehaviour
         levelManager = FindAnyObjectByType<LevelManager>();
         spriteRenderer = GetComponent<SpriteRenderer>();
         baseColor = spriteRenderer.color;
+        playerNetwork = GetComponent<PlayerNetwork>();
+        bodyCollider = GetComponent<Collider2D>();
     }
 
     // Tints the player (used to tell players apart). Also becomes the color the
@@ -80,8 +92,9 @@ public class PlayerHealth : MonoBehaviour
 
     // Called by PlayerHud for the player at this screen. Other players' copies are
     // never bound, so they have no hearts, vignette or camera to update.
-    public void BindHud(Image[] hudHearts, Image vignette, CameraFollow followCamera)
+    public void BindHud(PlayerHud hud, Image[] hudHearts, Image vignette, CameraFollow followCamera)
     {
+        boundHud = hud;
         hearts = hudHearts;
         lowHealthVignette = vignette;
         cameraFollow = followCamera;
@@ -150,19 +163,42 @@ public class PlayerHealth : MonoBehaviour
             return;
         }
 
+        // On the host, another player's copy: their own machine applies the hit
+        // (it moves them and shows their hearts). Mirror the i-frames here so the
+        // host doesn't resend the hit every physics step while they're touching.
+        if (playerMove != null && !playerMove.IsLocallyControlled)
+        {
+            hitInvulnerableUntil = Time.time + knockbackDuration + postKnockbackIFrames;
+            if (playerNetwork != null)
+            {
+                // Send the push direction the host saw, not the enemy's position. Their
+                // machine has them slightly further ahead, so if they were running into
+                // the enemy they could already be past it there and get pushed forwards.
+                Vector2 pushDirection = (Vector2)transform.position - attackerPosition;
+                playerNetwork.SendHit(damage, pushDirection, knockbackSpeed, knockbackLift, knockbackDuration);
+            }
+            return;
+        }
+
+        Vector2 hitDirection = (Vector2)transform.position - attackerPosition;
+        ApplyHit(damage, hitDirection, knockbackSpeed, knockbackLift, knockbackDuration);
+    }
+
+    // On this player's own machine: lose hearts and get pushed in hitDirection.
+    public void ApplyHit(int damage, Vector2 hitDirection, float knockbackSpeed, float knockbackLift, float knockbackDuration)
+    {
+        if (!isAlive || isInvincible || Time.time < hitInvulnerableUntil)
+        {
+            return;
+        }
+
         currentHealth -= damage;
         Debug.Log("Current health is " + currentHealth);
 
         if (currentHealth <= 0)
         {
             currentHealth = 0;
-            isAlive = false;
-            // Dying ends the game, the same as the tower dying.
-            levelManager.endGame();
-        }
-        else
-        {
-            isAlive = true;
+            Die();
         }
 
         for (int i = currentHealth; i < maxHealth && hearts != null && i < hearts.Length; i++)
@@ -179,8 +215,6 @@ public class PlayerHealth : MonoBehaviour
             heartAnimationRoutines[i] = null;
         }
 
-        // The attack supplies attackerPosition. Pass this direction to PlayerMove.
-        Vector2 hitDirection = (Vector2)transform.position - attackerPosition;
         hitInvulnerableUntil = Time.time + knockbackDuration + postKnockbackIFrames;
         playerMove.ApplyKnockback(hitDirection, knockbackDuration, knockbackSpeed, knockbackLift);
 
@@ -190,6 +224,139 @@ public class PlayerHealth : MonoBehaviour
             StopCoroutine(hitFlashRoutine);
         }
         hitFlashRoutine = StartCoroutine(hitFlash());
+    }
+
+    // ---------------- Death and respawn ----------------
+
+    // Out of hearts: disappear, show the grey respawn countdown, come back in 5 seconds.
+    // The game only ends if every player is down at once (or the tower falls).
+    private void Die()
+    {
+        isAlive = false;
+        SetBodyVisible(false);
+
+        if (levelManager != null)
+        {
+            // On the host (or alone) check right away. A joined player's death reaches
+            // the host through PlayerNetwork, which checks there.
+            if (NetRole.IsAuthority)
+            {
+                levelManager.CheckAllPlayersDown();
+            }
+        }
+
+        if (respawnRoutine != null)
+        {
+            StopCoroutine(respawnRoutine);
+        }
+        respawnRoutine = StartCoroutine(respawnCountdown());
+    }
+
+    private IEnumerator respawnCountdown()
+    {
+        for (int secondsLeft = Mathf.CeilToInt(respawnDelay); secondsLeft > 0; secondsLeft--)
+        {
+            // Everyone went down (or the tower fell): no respawn, the game over screen takes over.
+            if (levelManager != null && levelManager.isGameOver)
+            {
+                HideRespawnCountdown();
+                respawnRoutine = null;
+                yield break;
+            }
+
+            if (boundHud != null)
+            {
+                boundHud.ShowRespawnCountdown(secondsLeft);
+            }
+            yield return new WaitForSeconds(1f);
+        }
+
+        respawnRoutine = null;
+        if (levelManager != null && levelManager.isGameOver)
+        {
+            HideRespawnCountdown();
+            yield break;
+        }
+
+        Respawn();
+    }
+
+    // Back at the spawn point with full hearts and a moment of protection.
+    private void Respawn()
+    {
+        currentHealth = maxHealth;
+        isAlive = true;
+        hitInvulnerableUntil = Time.time + respawnProtection;
+        wasLowHealth = false;
+
+        Vector3 spawn = playerNetwork != null ? playerNetwork.GetSpawnPosition() : transform.position;
+        if (playerNetwork != null)
+        {
+            playerNetwork.MoveTo(spawn, true);
+        }
+
+        SetBodyVisible(true);
+        StartHeartAnimations();
+        HideRespawnCountdown();
+    }
+
+    // A new game (restart): stop any countdown and respawn straight away.
+    public void ResetForNewGame()
+    {
+        if (respawnRoutine != null)
+        {
+            StopCoroutine(respawnRoutine);
+            respawnRoutine = null;
+        }
+        Respawn();
+    }
+
+    private void HideRespawnCountdown()
+    {
+        if (boundHud != null)
+        {
+            boundHud.HideRespawnCountdown();
+        }
+    }
+
+    // Hidden players can't be seen, touched or chased.
+    private void SetBodyVisible(bool visible)
+    {
+        if (spriteRenderer == null) spriteRenderer = GetComponent<SpriteRenderer>();
+        if (bodyCollider == null) bodyCollider = GetComponent<Collider2D>();
+
+        if (spriteRenderer != null) spriteRenderer.enabled = visible;
+        if (bodyCollider != null) bodyCollider.enabled = visible;
+        if (playerMove != null && playerMove.rb != null)
+        {
+            playerMove.rb.linearVelocity = Vector2.zero;
+            playerMove.rb.simulated = visible;
+        }
+        if (playerMove != null && playerMove.trailRenderer != null)
+        {
+            playerMove.trailRenderer.emitting = false;
+        }
+    }
+
+    // Another player's copy: follow the health and alive state their machine sends.
+    public void ApplyRemoteState(int health, bool alive)
+    {
+        if (health < currentHealth && alive)
+        {
+            // They got hurt: flash on our screen too.
+            if (hitFlashRoutine != null)
+            {
+                StopCoroutine(hitFlashRoutine);
+            }
+            hitFlashRoutine = StartCoroutine(hitFlash());
+        }
+        currentHealth = health;
+
+        if (alive != isAlive)
+        {
+            isAlive = alive;
+            SetBodyVisible(alive);
+        }
     }
 
     private IEnumerator hitFlash()

@@ -57,19 +57,8 @@ public class EnemyDamage : MonoBehaviour
             return;
         }
 
-        // Until Stage 4, only the host's own player takes damage. Another player's copy
-        // on the host is moved by that player's machine, so the host can't knock it back.
-        // (Wasps still blow up on contact with anyone.)
-        PlayerMove playerMove = playerHealth.GetComponent<PlayerMove>();
-        if (playerMove != null && !playerMove.IsLocallyControlled)
-        {
-            if (isWasp)
-            {
-                enemyHealth.Die();
-            }
-            return;
-        }
-
+        // Another player's copy on the host passes the hit on to that player's machine
+        // (see PlayerHealth.TakeDamage), so every player can be hurt here.
         damageManager.enemyDealDamage(playerHealth, damage, transform.position, knockbackSpeed, knockbackLift, knockbackDuration);
 
         // Wasps blow up on contact, like they do at the tower. (If the player is still

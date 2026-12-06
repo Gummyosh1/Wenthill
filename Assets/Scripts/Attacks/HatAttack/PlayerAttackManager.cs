@@ -8,6 +8,7 @@ public class PlayerAttackManager : MonoBehaviour
     public GameObject shop;
     private LevelManager levelManager;
     private PlayerMove playerMove;
+    private PlayerHealth playerHealth;
 
     public void Start()
     {
@@ -15,6 +16,7 @@ public class PlayerAttackManager : MonoBehaviour
         playerSlashAttack = GetComponent<PlayerSlashAttack>();
         levelManager = FindAnyObjectByType<LevelManager>();
         playerMove = GetComponent<PlayerMove>();
+        playerHealth = GetComponent<PlayerHealth>();
     }
 
     public void Update()
@@ -25,8 +27,9 @@ public class PlayerAttackManager : MonoBehaviour
             return;
         }
 
-        // No attacking while the shop is open or after the game ends.
-        if ((shop != null && shop.activeSelf) || levelManager.isGameOver)
+        // No attacking while the shop is open, while dead, or after the game ends.
+        if ((shop != null && shop.activeSelf) || levelManager.isGameOver ||
+            (playerHealth != null && !playerHealth.isAlive))
         {
             return;
         }

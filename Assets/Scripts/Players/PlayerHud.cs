@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -18,6 +19,78 @@ public class PlayerHud : MonoBehaviour
 
     public GameObject BoundPlayer { get; private set; }
 
+    // Grey "Respawning in 5" screen, built the first time it's needed.
+    private GameObject respawnOverlay;
+    private TextMeshProUGUI respawnText;
+
+    public void ShowRespawnCountdown(int secondsLeft)
+    {
+        if (respawnOverlay == null)
+        {
+            BuildRespawnOverlay();
+        }
+        if (respawnOverlay == null)
+        {
+            return;
+        }
+
+        respawnOverlay.SetActive(true);
+        respawnOverlay.transform.SetAsLastSibling();
+        respawnText.text = $"Respawning in {secondsLeft}";
+    }
+
+    public void HideRespawnCountdown()
+    {
+        if (respawnOverlay != null)
+        {
+            respawnOverlay.SetActive(false);
+        }
+    }
+
+    private void BuildRespawnOverlay()
+    {
+        // Put it on the same canvas as the hearts.
+        Canvas canvas = null;
+        if (hearts != null && hearts.Length > 0 && hearts[0] != null)
+        {
+            canvas = hearts[0].canvas.rootCanvas;
+        }
+        else if (lowHealthVignette != null)
+        {
+            canvas = lowHealthVignette.canvas.rootCanvas;
+        }
+        if (canvas == null)
+        {
+            return;
+        }
+
+        respawnOverlay = new GameObject("RespawnOverlay", typeof(RectTransform), typeof(Image));
+        respawnOverlay.transform.SetParent(canvas.transform, false);
+        RectTransform overlayRect = respawnOverlay.GetComponent<RectTransform>();
+        overlayRect.anchorMin = Vector2.zero;
+        overlayRect.anchorMax = Vector2.one;
+        overlayRect.offsetMin = Vector2.zero;
+        overlayRect.offsetMax = Vector2.zero;
+        Image grey = respawnOverlay.GetComponent<Image>();
+        grey.color = new Color(0.15f, 0.15f, 0.15f, 0.65f);
+        grey.raycastTarget = false;
+
+        GameObject textObject = new GameObject("Countdown", typeof(RectTransform));
+        textObject.transform.SetParent(respawnOverlay.transform, false);
+        RectTransform textRect = textObject.GetComponent<RectTransform>();
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = Vector2.zero;
+        textRect.offsetMax = Vector2.zero;
+        respawnText = textObject.AddComponent<TextMeshProUGUI>();
+        respawnText.alignment = TextAlignmentOptions.Center;
+        respawnText.fontSize = 80;
+        respawnText.color = Color.white;
+        respawnText.raycastTarget = false;
+
+        respawnOverlay.SetActive(false);
+    }
+
     private void Start()
     {
         // Single player for now: the local player is the only one there is.
@@ -35,7 +108,7 @@ public class PlayerHud : MonoBehaviour
         PlayerHealth playerHealth = player.GetComponent<PlayerHealth>();
         if (playerHealth != null)
         {
-            playerHealth.BindHud(hearts, lowHealthVignette, cameraFollow);
+            playerHealth.BindHud(this, hearts, lowHealthVignette, cameraFollow);
         }
 
         PlayerTagUpdater tagUpdater = player.GetComponent<PlayerTagUpdater>();
