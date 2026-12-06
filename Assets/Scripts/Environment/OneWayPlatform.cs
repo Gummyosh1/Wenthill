@@ -7,10 +7,21 @@ public class OneWayPlatform : MonoBehaviour
     public CircleCollider2D playerCollider;
 
     private GameObject oneWayPlatform;
-    
+    private PlayerMove playerMove;
+
+    private void Awake()
+    {
+        playerMove = GetComponent<PlayerMove>();
+    }
 
     public void Update()
     {
+        // Only the player you control drops through platforms when you press down.
+        if (playerMove != null && !playerMove.IsLocallyControlled)
+        {
+            return;
+        }
+
         if (Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow))
         {
             if (oneWayPlatform != null)

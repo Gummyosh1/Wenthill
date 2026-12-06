@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -42,6 +43,14 @@ public class LevelManager : MonoBehaviour
 
     public void StartGame()
     {
+        // In a network game only the host runs the waves. (Enemies become networked
+        // in Stage 2; until then they only appear on the host's screen.)
+        NetworkManager network = NetworkManager.Singleton;
+        if (network != null && network.IsListening && !network.IsServer)
+        {
+            return;
+        }
+
         if (gameplayCoroutine == null)
         {
             gameplayCoroutine = StartCoroutine(PlayGame());

@@ -11,6 +11,11 @@ public class PlayerMove : MonoBehaviour
     public TrailRenderer trailRenderer;
     private CircleCollider2D playerCollider;
     private LevelManager levelManager;
+    private PlayerNetwork playerNetwork;
+
+    // True on the machine that controls this player. Other players' copies skip
+    // input and physics; their NetworkTransform moves them instead.
+    public bool IsLocallyControlled => playerNetwork == null || playerNetwork.IsLocal;
 
     //DASHING
     private bool canDash = true;
@@ -53,10 +58,16 @@ public class PlayerMove : MonoBehaviour
     {
         playerCollider = GetComponent<CircleCollider2D>();
         levelManager = FindAnyObjectByType<LevelManager>();
+        playerNetwork = GetComponent<PlayerNetwork>();
     }
 
     public void Update()
     {
+        if (!IsLocallyControlled)
+        {
+            return;
+        }
+
         // Game over: ignore all movement input and let the player come to a stop.
         if (levelManager.isGameOver)
         {
@@ -100,6 +111,11 @@ public class PlayerMove : MonoBehaviour
 
     public void FixedUpdate()
     {
+        if (!IsLocallyControlled)
+        {
+            return;
+        }
+
         if (isDashing || IsKnockedBack)
         {
             return;

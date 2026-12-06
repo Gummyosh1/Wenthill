@@ -10,20 +10,38 @@ public static class PlayerRegistry
 
     public static IReadOnlyList<PlayerHealth> Players => players;
 
+    // Fires when a player joins, so things like faded Ghosts can include them.
+    public static event System.Action<PlayerHealth> PlayerAdded;
+
     // Domain reload is turned off in this project (Enter Play Mode Options), so
     // static lists survive between play sessions. Clear it at the start of each one.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetOnPlay()
     {
         players.Clear();
+        PlayerAdded = null;
     }
 
     public static void Register(PlayerHealth player)
     {
-        if (player != null && !players.Contains(player))
+        if (player == null || players.Contains(player))
         {
-            players.Add(player);
+            return;
         }
+
+        // Players pass through each other instead of pushing or standing on each other.
+        Collider2D newCollider = player.GetComponent<Collider2D>();
+        foreach (PlayerHealth other in players)
+        {
+            Collider2D otherCollider = other != null ? other.GetComponent<Collider2D>() : null;
+            if (newCollider != null && otherCollider != null)
+            {
+                Physics2D.IgnoreCollision(newCollider, otherCollider, true);
+            }
+        }
+
+        players.Add(player);
+        PlayerAdded?.Invoke(player);
     }
 
     public static void Unregister(PlayerHealth player)

@@ -35,6 +35,31 @@ public class GhostMove : MonoBehaviour
     public bool IsFadedOut { get; private set; }
 
 
+    private void OnEnable()
+    {
+        PlayerRegistry.PlayerAdded += OnPlayerAdded;
+    }
+
+    private void OnDisable()
+    {
+        PlayerRegistry.PlayerAdded -= OnPlayerAdded;
+    }
+
+    // A player who joins while this Ghost is faded out can pass through it too.
+    private void OnPlayerAdded(PlayerHealth player)
+    {
+        if (!IsFadedOut || boxCollider == null)
+        {
+            return;
+        }
+
+        Collider2D playerCollider = player.GetComponent<Collider2D>();
+        if (playerCollider != null)
+        {
+            Physics2D.IgnoreCollision(boxCollider, playerCollider, true);
+        }
+    }
+
     public void Start()
     {
         spriteRenderer = GetComponent<SpriteRenderer>();

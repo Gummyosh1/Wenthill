@@ -7,16 +7,24 @@ public class PlayerAttackManager : MonoBehaviour
     private PlayerSlashAttack playerSlashAttack;
     public GameObject shop;
     private LevelManager levelManager;
+    private PlayerMove playerMove;
 
     public void Start()
     {
         playerHatAttack = GetComponent<PlayerHatAttack>();
         playerSlashAttack = GetComponent<PlayerSlashAttack>();
         levelManager = FindAnyObjectByType<LevelManager>();
+        playerMove = GetComponent<PlayerMove>();
     }
 
     public void Update()
     {
+        // Only the player you control reads your mouse and keyboard.
+        if (playerMove != null && !playerMove.IsLocallyControlled)
+        {
+            return;
+        }
+
         // No attacking while the shop is open or after the game ends.
         if ((shop != null && shop.activeSelf) || levelManager.isGameOver)
         {

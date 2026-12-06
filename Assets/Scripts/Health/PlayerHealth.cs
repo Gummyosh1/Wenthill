@@ -66,6 +66,18 @@ public class PlayerHealth : MonoBehaviour
         baseColor = spriteRenderer.color;
     }
 
+    // Tints the player (used to tell players apart). Also becomes the color the
+    // hit flash fades back to.
+    public void SetPlayerColor(Color color)
+    {
+        if (spriteRenderer == null)
+        {
+            spriteRenderer = GetComponent<SpriteRenderer>();
+        }
+        baseColor = color;
+        SetTint(color);
+    }
+
     // Called by PlayerHud for the player at this screen. Other players' copies are
     // never bound, so they have no hearts, vignette or camera to update.
     public void BindHud(Image[] hudHearts, Image vignette, CameraFollow followCamera)
@@ -91,6 +103,11 @@ public class PlayerHealth : MonoBehaviour
             {
                 StopCoroutine(heartAnimationRoutines[i]);
                 heartAnimationRoutines[i] = null;
+            }
+
+            if (hearts[i] == null)
+            {
+                continue;
             }
 
             if (i < currentHealth)
@@ -150,7 +167,7 @@ public class PlayerHealth : MonoBehaviour
 
         for (int i = currentHealth; i < maxHealth && hearts != null && i < hearts.Length; i++)
         {
-            if (hearts[i].sprite != emptyHeartSprite)
+            if (hearts[i] != null && hearts[i].sprite != emptyHeartSprite)
             {
                 hearts[i].sprite = emptyHeartSprite;
             }
