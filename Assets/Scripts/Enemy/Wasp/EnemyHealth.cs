@@ -8,6 +8,7 @@ public class EnemyHealth : MonoBehaviour
     private Coroutine takeDamageAnimationInstance;
     private EnemyMove enemyMove;
     private GhostMove ghostMove;
+    private Rigidbody2D rb;
 
     private SpriteRenderer explosionRenderer;
     public Sprite[] explosionList;
@@ -16,10 +17,20 @@ public class EnemyHealth : MonoBehaviour
 
     public bool IsDying => isDying;
 
+    // Knockback: while this is true, EnemyMove / GhostMove skip their own movement.
+    private float knockbackUntil = 0f;
+    private Coroutine knockbackRoutine;
+    public bool IsKnockedBack => Time.time < knockbackUntil;
+
+    // The enemy's real color, saved once so repeated hits can't leave it stuck red.
+    private Color baseColor;
+
 
     public void Start()
     {
         spriteRenderer = GetComponent<SpriteRenderer>();
+        rb = GetComponent<Rigidbody2D>();
+        baseColor = spriteRenderer.color;
         if (gameObject.name.Contains("Wasp"))
         {
             enemyMove = GetComponent<EnemyMove>();
@@ -50,7 +61,57 @@ public class EnemyHealth : MonoBehaviour
             return;
         }
 
+        if (takeDamageAnimationInstance != null)
+        {
+            StopCoroutine(takeDamageAnimationInstance);
+        }
         takeDamageAnimationInstance = StartCoroutine(takeDamageAnimation());
+    }
+
+    // Damage plus a push away from sourcePosition (the player for the slash, the hat for the hat).
+    public void TakeDamage(int damage, Vector2 sourcePosition, float knockbackDistance, float knockbackDuration)
+    {
+        if (isDying)
+        {
+            return;
+        }
+
+        TakeDamage(damage);
+
+        // No knockback on the killing hit, so the explosion plays where the enemy died.
+        if (isDying)
+        {
+            return;
+        }
+
+        if (knockbackDistance > 0f && knockbackDuration > 0f)
+        {
+            float direction = transform.position.x >= sourcePosition.x ? 1f : -1f;
+            if (knockbackRoutine != null)
+            {
+                StopCoroutine(knockbackRoutine);
+            }
+            knockbackRoutine = StartCoroutine(knockback(direction, knockbackDistance, knockbackDuration));
+        }
+    }
+
+    private IEnumerator knockback(float direction, float distance, float duration)
+    {
+        knockbackUntil = Time.time + duration;
+
+        // Push with velocity so physics (gravity, walls, ground) still applies.
+        // Speed eases from startSpeed down to 0, which covers 'distance' over 'duration'.
+        float startSpeed = 2f * distance / duration;
+
+        for (float t = 0; t < duration; t += Time.fixedDeltaTime)
+        {
+            float speedNow = startSpeed * (1f - t / duration);
+            rb.linearVelocity = new Vector2(direction * speedNow, rb.linearVelocity.y);
+            yield return new WaitForFixedUpdate();
+        }
+
+        rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+        knockbackRoutine = null;
     }
 
     public void Die()
@@ -70,26 +131,33 @@ public class EnemyHealth : MonoBehaviour
     public IEnumerator takeDamageAnimation()
     {
         float transitionTime = 0.08f;
-        Color startColor = spriteRenderer.color;
-        Color red = new Color(1f, 0f, 0f, startColor.a);
+        Color red = new Color(1f, 0f, 0f);
 
         // Quickly fade to red.
         for (float t = 0; t < transitionTime; t += Time.deltaTime)
         {
-            spriteRenderer.color = Color.Lerp(startColor, red, t / transitionTime);
+            SetTint(Color.Lerp(baseColor, red, t / transitionTime));
             yield return null;
         }
 
-        spriteRenderer.color = red;
+        SetTint(red);
 
         // Fade back to the normal color.
         for (float t = 0; t < transitionTime; t += Time.deltaTime)
         {
-            spriteRenderer.color = Color.Lerp(red, startColor, t / transitionTime);
+            SetTint(Color.Lerp(red, baseColor, t / transitionTime));
             yield return null;
         }
 
-        spriteRenderer.color = startColor;
+        SetTint(baseColor);
+        takeDamageAnimationInstance = null;
+    }
+
+    // Changes only the red/green/blue, keeping the current transparency,
+    // so a Ghost fading in or out isn't undone by the flash.
+    private void SetTint(Color tint)
+    {
+        spriteRenderer.color = new Color(tint.r, tint.g, tint.b, spriteRenderer.color.a);
     }
 
 

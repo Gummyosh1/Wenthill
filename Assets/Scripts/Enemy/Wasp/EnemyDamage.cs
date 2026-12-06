@@ -4,6 +4,7 @@ public class EnemyDamage : MonoBehaviour
 {
     private DamageManager damageManager;
     private EnemyHealth enemyHealth;
+    private bool isWasp;
     private int damage = 1;
     private int towerDamage = 1;
     private float knockbackSpeed = 8f;
@@ -14,15 +15,36 @@ public class EnemyDamage : MonoBehaviour
     {
         damageManager = GameObject.Find("GameManager").GetComponent<DamageManager>();
         enemyHealth = GetComponent<EnemyHealth>();
+        isWasp = GetComponent<EnemyMove>() != null;
     }
 
     void OnCollisionEnter2D(Collision2D collision)
     {
         Debug.Log("Hit: " + collision.gameObject.name);
+        TryDamagePlayer(collision);
+    }
 
-        if (collision.gameObject.name == "Player")
+    // Keeps trying while touching, so damage lands as soon as the player's invincibility ends.
+    // PlayerHealth ignores the extra calls while the player is still invincible.
+    void OnCollisionStay2D(Collision2D collision)
+    {
+        TryDamagePlayer(collision);
+    }
+
+    private void TryDamagePlayer(Collision2D collision)
+    {
+        if (collision.gameObject.name != "Player" || enemyHealth.IsDying)
         {
-            damageManager.enemyDealDamage(damage, transform.position, knockbackSpeed, knockbackLift, knockbackDuration);
+            return;
+        }
+
+        damageManager.enemyDealDamage(damage, transform.position, knockbackSpeed, knockbackLift, knockbackDuration);
+
+        // Wasps blow up on contact, like they do at the tower. (If the player is still
+        // invincible the damage is skipped, but the Wasp still explodes.) Ghosts keep going.
+        if (isWasp)
+        {
+            enemyHealth.Die();
         }
     }
 

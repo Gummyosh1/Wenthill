@@ -9,6 +9,8 @@ public class HatProjectile : MonoBehaviour
     [NonSerialized] public bool right = false;
     [NonSerialized] public int damage = 5;
     private float speed = 4f;
+    private float knockbackDistance = 0.75f;
+    private float knockbackDuration = 0.15f;
     private bool moving = true;
     private bool bufferDone = false;
     private float spawnBufferTimer = 1f;
@@ -30,7 +32,7 @@ public class HatProjectile : MonoBehaviour
         if (other.CompareTag("Enemy"))
         {
             moving = false;
-            other.GetComponent<EnemyHealth>().TakeDamage(damage);
+            other.GetComponent<EnemyHealth>().TakeDamage(damage, transform.position, knockbackDistance, knockbackDuration);
         }
         if (other.gameObject.name == "Player")
         {

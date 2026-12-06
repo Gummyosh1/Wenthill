@@ -10,6 +10,7 @@ public class PlayerMove : MonoBehaviour
     public Transform slideCheck;
     public LayerMask groundLayer;
     public TrailRenderer trailRenderer;
+    private CircleCollider2D playerCollider;
 
     //DASHING
     private bool canDash = true;
@@ -38,6 +39,7 @@ public class PlayerMove : MonoBehaviour
     private float horizontal;
     private float speed = 8f;
     private float jumpPower = 16f;
+    private float fallGravityMultiplier = 1.5f; // Extra gravity while falling, so jumps don't hang.
     private bool isFacingRight = true;
     [NonSerialized] public bool isMoving = false;
 
@@ -45,6 +47,12 @@ public class PlayerMove : MonoBehaviour
     public bool IsKnockedBack => Time.time < knockbackUntil;
     private float knockbackUntil;
 
+
+
+    private void Awake()
+    {
+        playerCollider = GetComponent<CircleCollider2D>();
+    }
 
     public void Update()
     {
@@ -118,6 +126,7 @@ public class PlayerMove : MonoBehaviour
 
         bool onWalkableGround =
             groundHit.collider != null &&
+            !Physics2D.GetIgnoreCollision(playerCollider, groundHit.collider) &&
             Vector2.Angle(groundHit.normal, Vector2.up) <= maxSlopeAngle;
 
         if (onWalkableGround && !isJumping && !isSliding)
@@ -135,9 +144,17 @@ public class PlayerMove : MonoBehaviour
         else
         {
             // Preserve vertical velocity during jumps, falls, and slides.
+            float verticalVelocity = rb.linearVelocity.y;
+
+            // Fall faster than we rise.
+            if (verticalVelocity < 0f)
+            {
+                verticalVelocity += Physics2D.gravity.y * rb.gravityScale * (fallGravityMultiplier - 1f) * Time.fixedDeltaTime;
+            }
+
             rb.linearVelocity = new Vector2(
                 horizontal * moveSpeed,
-                rb.linearVelocity.y
+                verticalVelocity
             );
         }
 

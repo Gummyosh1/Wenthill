@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class EnemyMove : MonoBehaviour
@@ -7,42 +6,72 @@ public class EnemyMove : MonoBehaviour
     public Transform triggerTarget;
 
     private float speed = 3f;
-    private float triggerDistance = 0;
-    private float towerDistance = 0;
     private float triggerRange = 4f;
     private bool atPlayer = false;
+    private EnemyHealth enemyHealth;
+    private Rigidbody2D rb;
+
+    // Stop walking once this close sideways, so the enemy doesn't jitter back and forth on its target.
+    private float stopDistance = 0.2f;
+
+    //JUMPING
+    private float jumpTriggerHeight = 1f;     // Target must be at least this far above to jump.
+    private float jumpHorizontalRange = 3f;   // ...and at most this far away sideways.
+    private float jumpExtraHeight = 0.5f;     // Jump a little higher than the target so it actually reaches.
+    private float maxJumpHeight = 4f;
+    private float jumpCooldown = 1f;
+    private float nextJumpTime = 0f;
+    private ContactFilter2D groundFilter;
+
+    // Snappier jumps: stronger gravity overall, and extra gravity while falling.
+    private float gravityScale = 3f;
+    private float fallGravityMultiplier = 1.5f;
 
 
     public void Start()
     {
+        enemyHealth = GetComponent<EnemyHealth>();
+        rb = GetComponent<Rigidbody2D>();
         target = findTower();
         triggerTarget = GameObject.Find("Player").transform;
+
+        // Physics does the moving now, so make it smooth and remove the floaty drag.
+        rb.linearDamping = 0f;
+        rb.gravityScale = gravityScale;
+        rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+
+        // Counts as "on the ground" when touching something below (contact normal pointing up).
+        groundFilter.useNormalAngle = true;
+        groundFilter.SetNormalAngle(45f, 135f);
     }
 
-    void Update()
+    void FixedUpdate()
     {
+        // Fall faster than we rise, so jumps don't hang in the air.
+        if (rb.linearVelocity.y < 0f)
+        {
+            float extraGravity = Physics2D.gravity.y * rb.gravityScale * (fallGravityMultiplier - 1f);
+            rb.linearVelocity += Vector2.up * extraGravity * Time.fixedDeltaTime;
+        }
+
+        // Let the knockback push play out without the chase logic fighting it.
+        if (enemyHealth != null && enemyHealth.IsKnockedBack)
+        {
+            return;
+        }
+
         if (target == null)
         {
             target = findTower();
-            if (target == null)
-            {
-                return;
-            }
         }
-        float previousX = transform.position.x;
 
-        triggerDistance = Vector2.Distance(transform.position, triggerTarget.position);
-        towerDistance = Vector2.Distance(transform.position, target.position);
-        /*Vector2 direction = target.position - transform.position;
-        direction.Normalize();
-        
-        Direction logic not used currently, but might get used later so going to leave it here.
-        */
+        Transform chaseTarget;
+        float playerDistance = Vector2.Distance(transform.position, triggerTarget.position);
 
-        if (triggerDistance < triggerRange)
+        if (playerDistance < triggerRange)
         {
             atPlayer = true;
-            transform.position = Vector2.MoveTowards(transform.position, triggerTarget.position, speed * Time.deltaTime);
+            chaseTarget = triggerTarget;
         }
         else
         {
@@ -51,19 +80,62 @@ public class EnemyMove : MonoBehaviour
                 target = findTower();
                 atPlayer = false;
             }
-            if (towerDistance > 0.1)
-            {
-                transform.position = Vector2.MoveTowards(transform.position, target.position, speed * Time.deltaTime);    
-            }
+            chaseTarget = target;
         }
 
-        float movementX = transform.position.x - previousX;
-        if (Mathf.Abs(movementX) > 0.0001f)
+        if (chaseTarget == null)
         {
-            Vector3 scale = transform.localScale;
-            scale.x = Mathf.Abs(scale.x) * (movementX > 0 ? 1 : -1);
-            transform.localScale = scale;
+            rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+            return;
         }
+
+        Vector2 toTarget = chaseTarget.position - transform.position;
+
+        // Only set sideways speed. Gravity handles up and down.
+        float direction = Mathf.Abs(toTarget.x) > stopDistance ? Mathf.Sign(toTarget.x) : 0f;
+        rb.linearVelocity = new Vector2(direction * speed, rb.linearVelocity.y);
+
+        FaceDirection(direction);
+        TryJump(toTarget);
+    }
+
+    private void TryJump(Vector2 toTarget)
+    {
+        if (Time.time < nextJumpTime || !IsGrounded())
+        {
+            return;
+        }
+
+        if (toTarget.y < jumpTriggerHeight || Mathf.Abs(toTarget.x) > jumpHorizontalRange)
+        {
+            return;
+        }
+
+        // Pick the launch speed that peaks at the target's height: v = sqrt(2 * g * h).
+        float jumpHeight = Mathf.Min(toTarget.y + jumpExtraHeight, maxJumpHeight);
+        float gravity = Mathf.Abs(Physics2D.gravity.y * rb.gravityScale);
+        float jumpVelocity = Mathf.Sqrt(2f * gravity * jumpHeight);
+
+        rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpVelocity);
+        nextJumpTime = Time.time + jumpCooldown;
+    }
+
+    private bool IsGrounded()
+    {
+        return rb.IsTouching(groundFilter);
+    }
+
+    // Face the way the enemy is trying to walk, not the way it got pushed.
+    private void FaceDirection(float direction)
+    {
+        if (direction == 0f)
+        {
+            return;
+        }
+
+        Vector3 scale = transform.localScale;
+        scale.x = Mathf.Abs(scale.x) * direction;
+        transform.localScale = scale;
     }
 
     public void DeathSlow()
